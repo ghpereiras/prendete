@@ -52,8 +52,11 @@ export function deleteEvent(id: number): Promise<void> {
   return apiDelete<void>(`/events/${id}`);
 }
 
-export function getInviteLink(eventId: number): Promise<{ invite_token: string }> {
-  return apiGet<{ invite_token: string }>(`/events/${eventId}/invite-link`);
+// A demo event's link is a dummy ("demo", is_demo true): demo events are not real and can't be shared.
+export const DEMO_INVITE_TOKEN = "demo";
+
+export function getInviteLink(eventId: number): Promise<{ invite_token: string; is_demo: boolean }> {
+  return apiGet<{ invite_token: string; is_demo: boolean }>(`/events/${eventId}/invite-link`);
 }
 
 export interface EventAttendee {
@@ -83,6 +86,7 @@ export interface EventInvitePreview {
   spots_left: number | null;
   registration_open: boolean;
   owner_id: number;
+  is_demo: boolean;
 }
 
 export function previewInvite(token: string): Promise<EventInvitePreview> {

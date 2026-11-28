@@ -3,13 +3,21 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app import crud, push
+from app import crud, guests, push
 from app.auth import get_current_user
 from app.database import get_db
+from app.models.event import Event
 from app.models.user import User
 from app.schemas.event import EventCreate, EventInviteLink, EventInvitePreview, EventRead, EventUpdate
 
 router = APIRouter(prefix="/events", tags=["events"])
+
+
+def _invite_link_of(event: Event) -> EventInviteLink:
+    """A demo event gets a dummy link: it must never be shareable with real people."""
+    if event.owner.is_guest:
+        return EventInviteLink(invite_token=guests.DEMO_INVITE_TOKEN, is_demo=True)
+    return EventInviteLink(invite_token=event.invite_token)
 
 
 @router.post("", response_model=EventRead, status_code=201)
@@ -51,6 +59,7 @@ def preview_invite(invite_token: str, db: Session = Depends(get_db)):
         spots_left=None if event.max_attendees is None else max(event.max_attendees - accepted, 0),
         registration_open=crud.event.is_registration_open(event),
         owner_id=event.owner_id,
+        is_demo=event.owner.is_guest,
     )
 
 
@@ -77,7 +86,7 @@ def get_invite_link(
         raise HTTPException(status_code=404, detail="Event not found")
     if event.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Only the event owner can view the invite link")
-    return EventInviteLink(invite_token=event.invite_token)
+    return _invite_link_of(event)
 
 
 @router.post("/{event_id}/invite-link/regenerate", response_model=EventInviteLink)
@@ -91,8 +100,9 @@ def regenerate_invite_link(
         raise HTTPException(status_code=404, detail="Event not found")
     if event.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Only the event owner can regenerate the invite link")
-    event = crud.event.regenerate_invite_token(db, event)
-    return EventInviteLink(invite_token=event.invite_token)
+    if not event.owner.is_guest:
+        event = crud.event.regenerate_invite_token(db, event)
+    return _invite_link_of(event)
 
 
 @router.patch("/{event_id}", response_model=EventRead)

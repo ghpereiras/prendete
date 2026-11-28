@@ -11,6 +11,7 @@ export interface User {
   email_verified_at: string | null;
   has_password: boolean;
   is_admin: boolean;
+  is_guest: boolean;
   avatar_url: string | null;
   created_at: string;
 }
@@ -42,6 +43,18 @@ export async function loginWithGoogle(
 ): Promise<string> {
   const data = await apiPost<TokenResponse>("/auth/google", { credential, nonce, language });
   return data.access_token;
+}
+
+// Starts a demo account with sample data (see app/guests.py). It lasts a day and cannot touch real data.
+export async function startGuestSession(language: Language): Promise<string> {
+  const data = await apiPost<TokenResponse>("/guest", { language });
+  return data.access_token;
+}
+
+// Invite token of the demo's sample event, owned by one of its made-up friends: the only way to reach it,
+// as with any event, is through its invite link.
+export function getSampleInvite(): Promise<{ event_invite_token: string | null }> {
+  return apiGet<{ event_invite_token: string | null }>("/guest/sample-invite");
 }
 
 export function register(

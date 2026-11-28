@@ -80,6 +80,8 @@ def change_password(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if current_user.is_guest:
+        raise HTTPException(status_code=403, detail="Demo accounts have no password")
     if not verify_password(body.current_password, current_user.hashed_password):
         raise HTTPException(status_code=400, detail="Incorrect current password")
     current_user.hashed_password = hash_password(body.new_password)
@@ -114,28 +116,6 @@ def delete_push_subscription(
     current_user: User = Depends(get_current_user),
 ):
     crud.push_subscription.delete_subscription(db, current_user.id, endpoint)
-
-
-@router.get("", response_model=list[UserRead])
-def list_users(
-    skip: int = 0,
-    limit: int = 100,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    return crud.user.list_users(db, skip, limit)
-
-
-@router.get("/{user_id}", response_model=UserRead)
-def get_user(
-    user_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    user = crud.user.get_user(db, user_id)
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    return user
 
 
 @router.get("/{user_id}/avatar")

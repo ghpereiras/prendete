@@ -3,9 +3,11 @@ import { useTranslation } from "react-i18next";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import "./App.css";
 import { API_URL } from "./api/client";
+import GuestBanner from "./components/GuestBanner";
 import Header from "./components/Header";
 import NotificationPrompt from "./components/NotificationPrompt";
 import { PageTitleProvider } from "./context/PageTitleContext";
+import { useAuth } from "./context/AuthContext";
 import ProtectedRoute from "./context/ProtectedRoute";
 import Admin from "./pages/Admin";
 import CreateEvent from "./pages/CreateEvent";
@@ -17,6 +19,7 @@ import GoogleCallback from "./pages/GoogleCallback";
 import ForgotPassword from "./pages/ForgotPassword";
 import LegalPage from "./pages/LegalPage";
 import InvitePreview from "./pages/InvitePreview";
+import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import PollDetail from "./pages/PollDetail";
 import PollInvitePreview from "./pages/PollInvitePreview";
@@ -29,9 +32,12 @@ import VerifyEmailBanner from "./components/VerifyEmailBanner";
 const NO_HEADER_PATHS = ["/login", "/register", "/verify-email", "/forgot-password", "/reset-password"];
 
 export default function App() {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const location = useLocation();
-  const hideHeader = NO_HEADER_PATHS.some((path) => location.pathname.startsWith(path));
+  const { user, loading } = useAuth();
+  // The landing page (what a visitor without a session sees at "/") has its own top bar.
+  const onLanding = location.pathname === "/" && !user;
+  const hideHeader = onLanding || NO_HEADER_PATHS.some((path) => location.pathname.startsWith(path));
 
   useEffect(() => {
     document.documentElement.lang = i18n.resolvedLanguage ?? "es";
@@ -47,6 +53,7 @@ export default function App() {
     <PageTitleProvider>
       {!hideHeader && <Header />}
       {!hideHeader && <VerifyEmailBanner />}
+      {!hideHeader && <GuestBanner />}
       {!hideHeader && <NotificationPrompt />}
       <Routes>
         <Route path="/login" element={<Login />} />
@@ -70,9 +77,13 @@ export default function App() {
         <Route
           path="/"
           element={
-            <ProtectedRoute>
+            loading ? (
+              <p className="page">{t("common.loading")}</p>
+            ) : user ? (
               <Navigate to="/events" replace />
-            </ProtectedRoute>
+            ) : (
+              <Landing />
+            )
           }
         />
         <Route

@@ -314,7 +314,7 @@
   },
   "privacy": {
     "title": "Privacy policy",
-    "updated": "Last updated: November 6, 2026",
+    "updated": "Last updated: November 28, 2026",
     "sections": [
       {
         "heading": "Who we are",
@@ -330,7 +330,8 @@
           "Your profile photo, if you choose to upload one.",
           "What you create or do in the app: events, date polls, votes, attendance and comments.",
           "Your preferred language and, if you enable notifications, the technical push subscription data of your browser.",
-          "If you use \"Create with AI\", the text you type to describe the plan. We don't store it: it is only sent to draft the plan, and we only record how many requests you made and how long they took, to apply the daily limits."
+          "If you use \"Create with AI\", the text you type to describe the plan. We don't store it: it is only sent to draft the plan, and we only record how many requests you made and how long they took, to apply the daily limits.",
+          "If you try the demo (\"Try it without signing up\"), we create a temporary account with sample data. It asks for no personal data and is deleted automatically after 24 hours."
         ]
       },
       {
@@ -504,5 +505,57 @@
       "no_dates": "I couldn't find a date: pick one yourself.",
       "too_many_dates": "I kept only the first 10 dates."
     }
+  },
+  "demo": {
+    "start": "Try it without signing up",
+    "starting": "Setting up the demo…",
+    "error": "We couldn't start the demo. Please try again in a few minutes.",
+    "errorBusy": "Too many attempts. Please try again later.",
+    "dummyLinkNote": "This link is a sample: the event is for testing, it is not real and can't be shared with other people.",
+    "banner": {
+      "text": "You're in a demo with sample data. Everything is deleted after 24 hours.",
+      "sampleInvite": "Open the sample invitation",
+      "signUp": "Create account"
+    },
+    "notice": {
+      "backHome": "Back to home",
+      "event": {
+        "title": "This is a test event",
+        "body": "It belongs to the Prendete demo: it is not a real event and can't be used. To see how it works, try the demo."
+      },
+      "poll": {
+        "title": "This is a test poll",
+        "body": "It belongs to the Prendete demo: it is not a real poll and can't be used. To see how it works, try the demo."
+      },
+      "real": {
+        "title": "This invitation is for a real event",
+        "body": "You're in the demo, which only works with sample data. To take part in real events and polls, create an account."
+      }
+    }
+  },
+  "landing": {
+    "title": "Plan get-togethers and let your friends join in",
+    "subtitle": "Create an event or a date poll, share a link and see who's coming. Nothing to install.",
+    "demoHint": "The demo asks for no details: it creates a test account with sample events, deleted after 24 hours.",
+    "features": {
+      "events": {
+        "title": "Events with an invite link",
+        "body": "Date, place with a map, capacity and a registration deadline. Anyone with the link joins in one click and leaves a comment.",
+        "alt": "An event screen with its attendees"
+      },
+      "polls": {
+        "title": "Polls to pick the day",
+        "body": "Propose several dates and everyone marks the ones that work. The most voted becomes an event.",
+        "alt": "A date poll screen with votes"
+      },
+      "ai": {
+        "title": "Create with AI",
+        "body": "Describe the plan in Spanish, like a chat message (for example «cena el viernes o el sábado a las 21»), and the app drafts the event or the poll.",
+        "alt": "The Create with AI screen"
+      }
+    },
+    "builtWith": "Built with",
+    "sourceCode": "Source code on GitHub",
+    "aiNotes": "How Create with AI works"
   }
 }

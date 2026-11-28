@@ -3,12 +3,14 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, isServerUnavailable, loadWhileServerWakes } from "../api/client";
 import {
+  DEMO_INVITE_TOKEN,
   endsAt,
   joinEvent,
   previewInvite,
   registrationDeadline,
   type EventInvitePreview,
 } from "../api/events";
+import DemoNotice from "../components/DemoNotice";
 import EventLocation from "../components/EventLocation";
 import ExpandableText from "../components/ExpandableText";
 import LoadingPage from "../components/LoadingPage";
@@ -20,10 +22,16 @@ import { formatDateTime } from "../utils/date";
 import { formatCountdown } from "../utils/time";
 
 export default function InvitePreview() {
+  const { token } = useParams<{ token: string }>();
+  // The link a demo account is shown for its own events is a dummy: it leads nowhere real.
+  if (token === DEMO_INVITE_TOKEN) return <DemoNotice kind="event" />;
+  return <InviteContent token={token} />;
+}
+
+function InviteContent({ token }: { token: string | undefined }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.resolvedLanguage ?? "es";
-  const { token } = useParams<{ token: string }>();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [event, setEvent] = useState<EventInvitePreview | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -85,9 +93,13 @@ export default function InvitePreview() {
     );
   }
 
-  if (!event) {
+  if (!event || authLoading) {
     return <LoadingPage slow={slow} />;
   }
+
+  // Demo and real events never mix: a demo event is only for demo accounts, and a demo account only joins demo events.
+  if (event.is_demo && !user?.is_guest) return <DemoNotice kind="event" />;
+  if (!event.is_demo && user?.is_guest) return <DemoNotice kind="real" returnTo={`/invite/${token}`} />;
 
   const isOwner = user?.id === event.owner_id;
   const isFull = event.spots_left !== null && event.spots_left <= 0;

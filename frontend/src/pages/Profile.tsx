@@ -244,7 +244,7 @@ export default function Profile() {
         </button>
       )}
 
-      {pushSupported && (
+      {pushSupported && !user?.is_guest && (
         <div className="push-toggle">
           <button type="button" onClick={handleTogglePush} disabled={pushEnabled === null || pushSubmitting}>
             {pushSubmitting

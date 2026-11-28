@@ -33,6 +33,7 @@ export default function EventDetail() {
   const [event, setEvent] = useState<Event | null>(null);
   const [attendees, setAttendees] = useState<EventAttendee[] | null>(null);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const [inviteIsDemo, setInviteIsDemo] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
@@ -75,7 +76,10 @@ export default function EventDetail() {
     // Nobody can join an event that already started, so there is no link to share.
     if (new Date(event.starts_at).getTime() <= Date.now()) return;
     getInviteLink(Number(eventId))
-      .then(({ invite_token }) => setInviteUrl(`${window.location.origin}/invite/${invite_token}`))
+      .then(({ invite_token, is_demo }) => {
+        setInviteUrl(`${window.location.origin}/invite/${invite_token}`);
+        setInviteIsDemo(is_demo);
+      })
       .catch((err) => {
         // Non-owners can't fetch the invite link; that's expected, not an error to show.
         if (!(err instanceof ApiError && err.status === 403)) {
@@ -199,6 +203,7 @@ export default function EventDetail() {
           <button onClick={copyLink}>
             {copied ? t("eventDetail.copied") : t("eventDetail.copy")}
           </button>
+          {inviteIsDemo && <p className="demo-link-note">{t("demo.dummyLinkNote")}</p>}
         </div>
       )}
 

@@ -76,7 +76,3 @@ def get_user(db: Session, user_id: int) -> User | None:
 
 def get_user_by_email(db: Session, email: str) -> User | None:
     return db.scalar(select(User).where(User.email == email))
-
-
-def list_users(db: Session, skip: int = 0, limit: int = 100) -> list[User]:
-    return list(db.scalars(select(User).offset(skip).limit(limit)))

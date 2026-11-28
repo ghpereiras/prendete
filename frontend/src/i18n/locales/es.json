@@ -314,7 +314,7 @@
   },
   "privacy": {
     "title": "Política de privacidad",
-    "updated": "Última actualización: 6 de noviembre de 2026",
+    "updated": "Última actualización: 28 de noviembre de 2026",
     "sections": [
       {
         "heading": "Quiénes somos",
@@ -330,7 +330,8 @@
           "Tu foto de perfil, si elegís subir una.",
           "Lo que creás o hacés en la app: eventos, encuestas de fechas, votos, asistencias y comentarios.",
           "Tu idioma preferido y, si activás las notificaciones, los datos técnicos de suscripción push de tu navegador.",
-          "Si usás «Crear con IA», el texto que escribís para describir el plan. No lo guardamos: solo se envía para armar el borrador, y registramos únicamente cuántas consultas hiciste y cuánto tardaron, para aplicar los límites diarios."
+          "Si usás «Crear con IA», el texto que escribís para describir el plan. No lo guardamos: solo se envía para armar el borrador, y registramos únicamente cuántas consultas hiciste y cuánto tardaron, para aplicar los límites diarios.",
+          "Si probás la demo («Probar sin registrarte»), creamos una cuenta temporal con datos de ejemplo. No pide datos personales y se borra automáticamente a las 24 horas."
         ]
       },
       {
@@ -504,5 +505,57 @@
       "no_dates": "No encontré ninguna fecha: elegila vos.",
       "too_many_dates": "Dejé solo las primeras 10 fechas."
     }
+  },
+  "demo": {
+    "start": "Probar sin registrarte",
+    "starting": "Preparando la demo…",
+    "error": "No pudimos iniciar la demo. Probá de nuevo en unos minutos.",
+    "errorBusy": "Hubo demasiados intentos. Probá de nuevo más tarde.",
+    "dummyLinkNote": "Este link es de ejemplo: el evento es de prueba, no es real y no se puede compartir con otras personas.",
+    "banner": {
+      "text": "Estás en una demo con datos de ejemplo. Todo se borra en 24 horas.",
+      "sampleInvite": "Abrir invitación de ejemplo",
+      "signUp": "Crear cuenta"
+    },
+    "notice": {
+      "backHome": "Volver al inicio",
+      "event": {
+        "title": "Este es un evento de prueba",
+        "body": "Pertenece a la demo de Prendete: no es un evento real y no se puede usar. Si querés ver cómo funciona, probá la demo."
+      },
+      "poll": {
+        "title": "Esta es una encuesta de prueba",
+        "body": "Pertenece a la demo de Prendete: no es una encuesta real y no se puede usar. Si querés ver cómo funciona, probá la demo."
+      },
+      "real": {
+        "title": "Esta invitación es de un evento real",
+        "body": "Estás en la demo, que solo funciona con datos de ejemplo. Para participar en eventos y encuestas reales, creá una cuenta."
+      }
+    }
+  },
+  "landing": {
+    "title": "Organizá juntadas y que tus amigos se prendan",
+    "subtitle": "Creá un evento o una encuesta de fechas, compartí un link y mirá quién va. Sin apps que instalar.",
+    "demoHint": "La demo no pide datos: crea una cuenta de prueba con eventos de ejemplo que se borra a las 24 horas.",
+    "features": {
+      "events": {
+        "title": "Eventos con link de invitación",
+        "body": "Fecha, lugar con mapa, cupo y cierre de inscripción. Quien tiene el link se prende con un clic y deja un comentario.",
+        "alt": "Pantalla de un evento con sus asistentes"
+      },
+      "polls": {
+        "title": "Encuestas para elegir el día",
+        "body": "Proponé varias fechas y cada uno marca cuáles le sirven. La más votada se convierte en evento.",
+        "alt": "Pantalla de una encuesta de fechas con votos"
+      },
+      "ai": {
+        "title": "Crear con IA",
+        "body": "Contá el plan como se lo contarías a un amigo, por ejemplo «cena el viernes o el sábado a las 21», y la app arma el borrador del evento o de la encuesta.",
+        "alt": "Pantalla de Crear con IA"
+      }
+    },
+    "builtWith": "Hecho con",
+    "sourceCode": "Código en GitHub",
+    "aiNotes": "Cómo funciona Crear con IA"
   }
 }

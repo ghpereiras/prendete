@@ -14,8 +14,8 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 optional_oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
 
 
-def create_access_token(subject: str) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
+def create_access_token(subject: str, expires_minutes: int | None = None) -> str:
+    expire = datetime.now(timezone.utc) + timedelta(minutes=expires_minutes or settings.access_token_expire_minutes)
     payload = {"sub": subject, "exp": expire}
     return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
 
@@ -49,6 +49,15 @@ def get_optional_user(
         return get_current_user(token, db)
     except HTTPException:
         return None
+
+
+def ensure_demo_isolation(owner: User, user: User) -> None:
+    """Demo and real data never mix: a demo event or poll can only be used by demo accounts, and a demo account
+    can only use demo events and polls. The detail strings are read by the frontend."""
+    if owner.is_guest and not user.is_guest:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="demo_event")
+    if user.is_guest and not owner.is_guest:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="real_event")
 
 
 def require_admin(current_user: User = Depends(get_current_user)) -> User:

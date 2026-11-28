@@ -73,6 +73,7 @@ Among the free alternatives that were evaluated:
   - `CORS_ORIGINS`: the production frontend's URL (`https://prendete.ar`), with no trailing slash.
   - `FRONTEND_URL`: `https://prendete.ar`, used to build the links inside emails.
   - `BREVO_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`: transactional email (see "Email").
+  - `GUEST_TTL_HOURS`, `GUEST_MAX_PER_IP_PER_HOUR`, `GUEST_DAILY_LIMIT_GLOBAL`: the demo accounts (see "Demo mode"). Optional, with defaults of 24, 5 and 200.
   - `BEDROCK_MODEL_ID`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AI_DAILY_LIMIT_PER_USER`, `AI_DAILY_LIMIT_GLOBAL`: the "Create with AI" feature (see "AI feature"). Optional: with `BEDROCK_MODEL_ID` empty the feature answers 503 and nothing else changes.
 - Frontend (build-time): `VITE_API_URL` (the backend's URL in prod), `VITE_GOOGLE_MAPS_API_KEY`, **`VITE_VAPID_PUBLIC_KEY`** (it has to be exactly the prod backend's `VAPID_PUBLIC_KEY` — if it doesn't match, `pushManager.subscribe()` fails in the browser).
 - In Google Cloud Console, add the real domain to the API key's allowed "HTTP referrers" (it may only have `localhost:5173/*`).
@@ -89,6 +90,17 @@ Among the free alternatives that were evaluated:
 4. **Migration** `0594fb97682d` (table `ai_requests`) runs by itself on deploy; it is additive.
 5. **Privacy policy**: the text of the plan is sent to AWS to draft it. It is not stored (only token counts and latency are), and the policy in the app already names AWS Bedrock as a provider.
 6. **Watching it**: each call logs `AI plan draft user=... in=... out=... latency_ms=...`, and the `ai_requests` table has the totals.
+
+## Demo mode
+
+The landing page's "Try it without signing up" button creates a throwaway guest account with sample data (design in the README, [Demo mode](README.md#demo-mode)). Notes for running it:
+
+- **Migration** `3c9e5b7a21d4` (`users.is_guest` and `users.guest_of_id`) runs by itself on deploy; it is additive, and every existing user stays a regular user.
+- **It needs no new service or key.** Guests and their made-up friends are deleted after `GUEST_TTL_HOURS` whenever a new guest starts (there is no scheduler), and the friends cascade from their guest.
+- **Cost.** Each guest is about five small rows plus its events, so the table grows by a few hundred rows a day at most with the default `GUEST_DAILY_LIMIT_GLOBAL`. The guest's AI calls count against the same per-user and global limits as everyone's, so the spending ceiling does not change.
+- **Switching it off.** Set `GUEST_DAILY_LIMIT_GLOBAL=0`: starting a guest then answers 429 and the button shows an error. Existing guests keep working until they expire.
+- **The per-IP limit is a speed bump.** It lives in memory (one Render instance, resets on restart) and reads the first entry of `X-Forwarded-For`, which a client can forge. The daily global limit, counted in the database, is the real ceiling.
+- **Seeing who tried it.** Guests are left out of the admin dashboard on purpose. To count them, query `users` where `is_guest` and `guest_of_id` is null.
 
 ## Database backups
 

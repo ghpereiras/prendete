@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app import crud, email_messages
 from app.config import settings
+from app.guests import GUEST_EMAIL_DOMAIN
 from app.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -13,6 +14,9 @@ BREVO_API_URL = "https://api.brevo.com/v3/smtp/email"
 
 
 def send_email(to: str, subject: str, html_body: str, text_body: str) -> None:
+    # Demo accounts use made-up addresses: nothing to deliver, and nothing to bounce.
+    if to.lower().endswith(f"@{GUEST_EMAIL_DOMAIN}"):
+        return
     try:
         response = httpx.post(
             BREVO_API_URL,

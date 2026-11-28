@@ -57,6 +57,16 @@ def mock_send_email():
         yield mock
 
 
+@pytest.fixture(autouse=True)
+def reset_guest_ip_limits():
+    # The per-IP limit on starting demo accounts is kept in memory; every TestClient request comes from the same
+    # "IP", so it would carry over from one test to the next.
+    from app import guests
+
+    guests.reset_ip_limits()
+    yield
+
+
 @pytest.fixture()
 def client(db_session):
     def override_get_db():

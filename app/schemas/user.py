@@ -40,5 +40,6 @@ class UserRead(BaseModel):
     email_verified_at: datetime | None
     has_password: bool
     is_admin: bool
+    is_guest: bool
     avatar_url: str | None
     created_at: datetime

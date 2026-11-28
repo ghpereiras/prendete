@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app import crud, push
-from app.auth import get_current_user, get_optional_user
+from app import crud, guests, push
+from app.auth import ensure_demo_isolation, get_current_user, get_optional_user
 from app.database import get_db
 from app.models.event_poll import EventPoll
 from app.models.user import User
@@ -20,6 +20,13 @@ from app.schemas.event_poll import (
 )
 
 router = APIRouter(prefix="/event-polls", tags=["event-polls"])
+
+
+def _invite_link_of(poll: EventPoll) -> EventPollInviteLink:
+    """A demo poll gets a dummy link: it must never be shareable with real people."""
+    if poll.owner.is_guest:
+        return EventPollInviteLink(invite_token=guests.DEMO_INVITE_TOKEN, is_demo=True)
+    return EventPollInviteLink(invite_token=poll.invite_token)
 
 
 def _build_voters(option) -> list[EventPollVoterRead]:
@@ -153,6 +160,7 @@ def preview_invite(
         maps_link=poll.maps_link,
         duration_minutes=poll.duration_minutes,
         owner_id=poll.owner_id,
+        is_demo=poll.owner.is_guest,
         date_options=[
             EventPollDateOptionPreview(
                 id=option.id,
@@ -175,6 +183,7 @@ def vote_by_invite(
     poll = crud.event_poll.get_poll_by_token(db, invite_token)
     if not poll or poll.is_resolved:
         raise HTTPException(status_code=404, detail="Invalid invite link")
+    ensure_demo_isolation(poll.owner, current_user)
     try:
         poll = crud.event_poll.set_user_votes(db, poll, current_user.id, votes_in.option_ids)
     except ValueError as exc:
@@ -205,7 +214,7 @@ def get_invite_link(
         raise HTTPException(status_code=404, detail="Poll not found")
     if poll.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Only the poll owner can view the invite link")
-    return EventPollInviteLink(invite_token=poll.invite_token)
+    return _invite_link_of(poll)
 
 
 @router.post("/{poll_id}/invite-link/regenerate", response_model=EventPollInviteLink)
@@ -219,8 +228,9 @@ def regenerate_invite_link(
         raise HTTPException(status_code=404, detail="Poll not found")
     if poll.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Only the poll owner can regenerate the invite link")
-    poll = crud.event_poll.regenerate_invite_token(db, poll)
-    return EventPollInviteLink(invite_token=poll.invite_token)
+    if not poll.owner.is_guest:
+        poll = crud.event_poll.regenerate_invite_token(db, poll)
+    return _invite_link_of(poll)
 
 
 @router.put("/{poll_id}/date-options/votes", response_model=EventPollRead)

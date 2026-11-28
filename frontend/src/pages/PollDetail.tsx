@@ -28,6 +28,7 @@ export default function PollDetail() {
   const [error, setError] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const [inviteIsDemo, setInviteIsDemo] = useState(false);
   const [copied, setCopied] = useState(false);
   const [selectedOptionIds, setSelectedOptionIds] = useState<number[]>([]);
   const [savingVotes, setSavingVotes] = useState(false);
@@ -63,9 +64,10 @@ export default function PollDetail() {
 
   useEffect(() => {
     if (!pollId || !poll || !isOwner) return;
-    getPollInviteLink(Number(pollId)).then(({ invite_token }) =>
-      setInviteUrl(`${window.location.origin}/polls/invite/${invite_token}`),
-    );
+    getPollInviteLink(Number(pollId)).then(({ invite_token, is_demo }) => {
+      setInviteUrl(`${window.location.origin}/polls/invite/${invite_token}`);
+      setInviteIsDemo(is_demo);
+    });
   }, [pollId, poll, isOwner]);
 
   async function copyLink() {
@@ -161,6 +163,7 @@ export default function PollDetail() {
           <p>{t("pollDetail.shareLink")}</p>
           <code>{inviteUrl}</code>
           <button onClick={copyLink}>{copied ? t("pollDetail.copied") : t("pollDetail.copy")}</button>
+          {inviteIsDemo && <p className="demo-link-note">{t("demo.dummyLinkNote")}</p>}
         </div>
       )}
 

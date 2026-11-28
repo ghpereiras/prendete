@@ -71,11 +71,14 @@ class EventPollInvitePreview(BaseModel):
     maps_link: str | None
     duration_minutes: int
     owner_id: int
+    is_demo: bool = False
     date_options: list[EventPollDateOptionPreview]
 
 
 class EventPollInviteLink(BaseModel):
     invite_token: str
+    # True when the poll belongs to a demo account: the token is a dummy and the poll is not real.
+    is_demo: bool = False
 
 
 class PollDateVotesInput(BaseModel):

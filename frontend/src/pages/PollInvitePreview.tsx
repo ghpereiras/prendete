@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { avatarUrl, isServerUnavailable, loadWhileServerWakes } from "../api/client";
 import { previewPollInvite, votePollByInvite, type EventPollInvitePreview } from "../api/eventPolls";
+import { DEMO_INVITE_TOKEN } from "../api/events";
 import Avatar from "../components/Avatar";
+import DemoNotice from "../components/DemoNotice";
 import EventLocation from "../components/EventLocation";
 import ExpandableText from "../components/ExpandableText";
 import LoadingPage from "../components/LoadingPage";
@@ -13,10 +15,16 @@ import { usePageTitle } from "../context/PageTitleContext";
 import { formatDateTime } from "../utils/date";
 
 export default function PollInvitePreview() {
+  const { token } = useParams<{ token: string }>();
+  // The link a demo account is shown for its own polls is a dummy: it leads nowhere real.
+  if (token === DEMO_INVITE_TOKEN) return <DemoNotice kind="poll" />;
+  return <PollInviteContent token={token} />;
+}
+
+function PollInviteContent({ token }: { token: string | undefined }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.resolvedLanguage ?? "es";
-  const { token } = useParams<{ token: string }>();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [poll, setPoll] = useState<EventPollInvitePreview | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -83,9 +91,13 @@ export default function PollInvitePreview() {
     );
   }
 
-  if (!poll) {
+  if (!poll || authLoading) {
     return <LoadingPage slow={slow} />;
   }
+
+  // Demo and real polls never mix: a demo poll is only for demo accounts, and a demo account only votes in demo polls.
+  if (poll.is_demo && !user?.is_guest) return <DemoNotice kind="poll" />;
+  if (!poll.is_demo && user?.is_guest) return <DemoNotice kind="real" returnTo={`/polls/invite/${token}`} />;
 
   const isOwner = user?.id === poll.owner_id;
 

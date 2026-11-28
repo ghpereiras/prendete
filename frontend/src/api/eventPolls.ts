@@ -62,8 +62,8 @@ export function deleteEventPoll(id: number): Promise<void> {
   return apiDelete<void>(`/event-polls/${id}`);
 }
 
-export function getPollInviteLink(pollId: number): Promise<{ invite_token: string }> {
-  return apiGet<{ invite_token: string }>(`/event-polls/${pollId}/invite-link`);
+export function getPollInviteLink(pollId: number): Promise<{ invite_token: string; is_demo: boolean }> {
+  return apiGet<{ invite_token: string; is_demo: boolean }>(`/event-polls/${pollId}/invite-link`);
 }
 
 export function regeneratePollInviteLink(pollId: number): Promise<{ invite_token: string }> {
@@ -86,6 +86,7 @@ export interface EventPollInvitePreview {
   maps_link: string | null;
   duration_minutes: number;
   owner_id: number;
+  is_demo: boolean;
   date_options: EventPollDateOptionPreview[];
 }
 

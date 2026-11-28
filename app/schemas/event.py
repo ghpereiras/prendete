@@ -53,6 +53,8 @@ class EventRead(BaseModel):
 
 class EventInviteLink(BaseModel):
     invite_token: str
+    # True when the event belongs to a demo account: the token is a dummy and the event is not real.
+    is_demo: bool = False
 
 
 class EventInvitePreview(BaseModel):
@@ -71,6 +73,7 @@ class EventInvitePreview(BaseModel):
     spots_left: int | None
     registration_open: bool
     owner_id: int
+    is_demo: bool = False
 
 
 class EventAttendee(BaseModel):

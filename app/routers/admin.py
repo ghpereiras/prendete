@@ -29,14 +29,18 @@ RECENT_SIGNUPS_LIMIT = 10
 REPORT_TIMEZONE = "America/Argentina/Buenos_Aires"
 
 
-def _window_counts(db: Session, created_at_column, now: datetime) -> WindowCounts:
+# Demo accounts (and what they own) are left out of every figure: they are not real people.
+REAL_USER_IDS = select(User.id).where(User.is_guest.is_(False))
+
+
+def _window_counts(db: Session, created_at_column, now: datetime, *where) -> WindowCounts:
     row = db.execute(
         select(
             func.count(),
             func.count().filter(created_at_column >= now - timedelta(days=1)),
             func.count().filter(created_at_column >= now - timedelta(days=7)),
             func.count().filter(created_at_column >= now - timedelta(days=30)),
-        )
+        ).where(*where)
     ).one()
     return WindowCounts(total=row[0], last_24h=row[1], last_7d=row[2], last_30d=row[3])
 
@@ -44,10 +48,18 @@ def _window_counts(db: Session, created_at_column, now: datetime) -> WindowCount
 def _activity_rows():
     """(user_id, happened_at) for everything a user can do in the app."""
     return union(
-        select(Event.owner_id.label("user_id"), Event.created_at.label("at")),
-        select(Attendee.user_id.label("user_id"), Attendee.joined_at.label("at")),
-        select(EventPoll.owner_id.label("user_id"), EventPoll.created_at.label("at")),
-        select(EventPollVote.user_id.label("user_id"), EventPollVote.created_at.label("at")),
+        select(Event.owner_id.label("user_id"), Event.created_at.label("at")).where(
+            Event.owner_id.in_(REAL_USER_IDS)
+        ),
+        select(Attendee.user_id.label("user_id"), Attendee.joined_at.label("at")).where(
+            Attendee.user_id.in_(REAL_USER_IDS)
+        ),
+        select(EventPoll.owner_id.label("user_id"), EventPoll.created_at.label("at")).where(
+            EventPoll.owner_id.in_(REAL_USER_IDS)
+        ),
+        select(EventPollVote.user_id.label("user_id"), EventPollVote.created_at.label("at")).where(
+            EventPollVote.user_id.in_(REAL_USER_IDS)
+        ),
     ).subquery()
 
 
@@ -72,7 +84,7 @@ def _signups_by_day(db: Session, now: datetime) -> list[DailyCount]:
     local_day = func.date_trunc("day", func.timezone(REPORT_TIMEZONE, User.created_at))
     rows = db.execute(
         select(local_day, func.count())
-        .where(User.created_at >= now - timedelta(days=SIGNUPS_CHART_DAYS + 1))
+        .where(User.created_at >= now - timedelta(days=SIGNUPS_CHART_DAYS + 1), User.is_guest.is_(False))
         .group_by(local_day)
     ).all()
     counts = {row[0].date(): row[1] for row in rows}
@@ -98,13 +110,20 @@ def _user_stats(db: Session, now: datetime) -> UserStats:
             func.count().filter(User.language == "es"),
             func.count().filter(User.language == "en"),
             func.count().filter(User.id.not_in(activity_user_ids)),
-        )
+        ).where(User.is_guest.is_(False))
     ).one()
-    with_push = db.scalar(select(func.count(distinct(PushSubscription.user_id)))) or 0
+    with_push = (
+        db.scalar(
+            select(func.count(distinct(PushSubscription.user_id))).where(PushSubscription.user_id.in_(REAL_USER_IDS))
+        )
+        or 0
+    )
 
-    recent = db.scalars(select(User).order_by(User.created_at.desc()).limit(RECENT_SIGNUPS_LIMIT))
+    recent = db.scalars(
+        select(User).where(User.is_guest.is_(False)).order_by(User.created_at.desc()).limit(RECENT_SIGNUPS_LIMIT)
+    )
     return UserStats(
-        registered=_window_counts(db, User.created_at, now),
+        registered=_window_counts(db, User.created_at, now, User.is_guest.is_(False)),
         active=_active_users(db, now),
         with_password=row[0],
         google_only=row[1],
@@ -138,11 +157,13 @@ def _event_stats(db: Session, now: datetime) -> EventStats:
             func.count().filter(Event.starts_at < now),
             func.count().filter(Event.max_attendees.is_not(None)),
             func.count(),
-        )
+        ).where(Event.owner_id.in_(REAL_USER_IDS))
     ).one()
-    total_attendances = db.scalar(select(func.count()).select_from(Attendee)) or 0
+    total_attendances = (
+        db.scalar(select(func.count()).select_from(Attendee).where(Attendee.user_id.in_(REAL_USER_IDS))) or 0
+    )
     return EventStats(
-        created=_window_counts(db, Event.created_at, now),
+        created=_window_counts(db, Event.created_at, now, Event.owner_id.in_(REAL_USER_IDS)),
         upcoming=row[0],
         past=row[1],
         limited_capacity=row[2],
@@ -156,18 +177,19 @@ def _poll_stats(db: Session, now: datetime) -> PollStats:
             func.count().filter(EventPoll.resulting_event_id.is_(None)),
             func.count().filter(EventPoll.resulting_event_id.is_not(None)),
             func.count(),
-        )
+        ).where(EventPoll.owner_id.in_(REAL_USER_IDS))
     ).one()
     participations = db.scalar(
         select(func.count()).select_from(
             select(EventPollDateOption.poll_id, EventPollVote.user_id)
             .join(EventPollVote, EventPollVote.date_option_id == EventPollDateOption.id)
+            .where(EventPollVote.user_id.in_(REAL_USER_IDS))
             .distinct()
             .subquery()
         )
     ) or 0
     return PollStats(
-        created=_window_counts(db, EventPoll.created_at, now),
+        created=_window_counts(db, EventPoll.created_at, now, EventPoll.owner_id.in_(REAL_USER_IDS)),
         open=row[0],
         resolved=row[1],
         avg_participants=round(participations / row[2], 1) if row[2] else 0.0,
@@ -182,5 +204,5 @@ def get_stats(db: Session = Depends(get_db)):
         users=_user_stats(db, now),
         events=_event_stats(db, now),
         polls=_poll_stats(db, now),
-        attendances=_window_counts(db, Attendee.joined_at, now),
+        attendances=_window_counts(db, Attendee.joined_at, now, Attendee.user_id.in_(REAL_USER_IDS)),
     )

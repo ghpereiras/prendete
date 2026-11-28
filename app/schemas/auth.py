@@ -34,3 +34,13 @@ class PasswordResetRequest(BaseModel):
 class PasswordResetConfirm(BaseModel):
     token: str
     new_password: str
+
+
+class GuestSessionRequest(BaseModel):
+    # The page's current language: the demo data is created in it.
+    language: Language | None = None
+
+
+class GuestSampleInvite(BaseModel):
+    # Invite token of the sample event owned by one of the demo's made-up friends; none if it is gone.
+    event_invite_token: str | None

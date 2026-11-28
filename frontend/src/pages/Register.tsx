@@ -7,6 +7,7 @@ import AuthTopBar from "../components/AuthTopBar";
 import AvatarPicker from "../components/AvatarPicker";
 import GoogleSignInButton from "../components/GoogleSignInButton";
 import LegalAgreement from "../components/LegalAgreement";
+import StartDemoButton from "../components/StartDemoButton";
 import PasswordInput from "../components/PasswordInput";
 import { useAuth } from "../context/AuthContext";
 import type { Language } from "../i18n";
@@ -116,6 +117,9 @@ export default function Register() {
             {t("register.loginLink")}
           </Link>
         </p>
+        <div className="demo-cta">
+          <StartDemoButton className="demo-cta-button" />
+        </div>
         <LegalAgreement />
       </form>
     </div>

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app import crud
-from app.auth import get_current_user
+from app.auth import ensure_demo_isolation, get_current_user
 from app.database import get_db
 from app.models.user import User
 from app.schemas.attendee import AttendanceUpdate, AttendeeRead, JoinInput
@@ -21,6 +21,7 @@ def join_event(
     event = crud.event.get_event_by_token(db, invite_token)
     if not event:
         raise HTTPException(status_code=404, detail="Invalid invite link")
+    ensure_demo_isolation(event.owner, current_user)
 
     if event.owner_id == current_user.id:
         raise HTTPException(status_code=409, detail="You're the owner of this event")

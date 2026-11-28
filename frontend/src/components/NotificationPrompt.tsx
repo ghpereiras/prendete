@@ -16,7 +16,8 @@ export default function NotificationPrompt() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user) return;
+    // Demo accounts get no notifications: nothing real would ever be sent to them.
+    if (!user || user.is_guest) return;
     // Scoped per user id: a device's browser is often shared between app
     // accounts, and one user's dismissal (or subscription) shouldn't hide
     // the prompt for another user who never actually enabled push.

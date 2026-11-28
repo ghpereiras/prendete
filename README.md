@@ -15,6 +15,7 @@ Plan things with friends without the back-and-forth: create an event, share a li
 - **Events**: date, duration and description, location with search and map, attendee limit and registration deadline. Every event has its own invite link (which can be regenerated); whoever opens it joins with an optional comment. The host can edit and delete it, and clean up past events.
 - **Date polls**: propose several dates, friends vote for the ones that work for them and everybody sees who voted for what. The host picks one and an event is created with the people who voted for that date. Polls can also be edited and deleted.
 - **Create with AI**: describe a plan in your own words ("asado en lo de Juli, viernes a las 21 o sábado a las 20") and the app drafts the event or the poll for you, dates and times included. One date makes an event, several make a poll. It only fills in the form; nothing is saved until you review it. Built on AWS Bedrock, see [below](#create-with-ai).
+- **Try it without signing up**: a landing page for visitors, with a demo button that creates a throwaway account that already has sample data (an event, a poll, a sample invitation from "someone else"). Demo data never mixes with real data, and everything is deleted after 24 hours. See [below](#demo-mode).
 - **Accounts**: sign up with email and password (with email verification and password recovery) or with Google. Profile picture, and account deletion from the profile page.
 - **Push notifications** (Web Push) when an event changes or is cancelled, or when a poll's date is confirmed. Each person turns them on for their own account.
 - **Installable app** (PWA) in **English and Spanish**.
@@ -39,6 +40,7 @@ Plan things with friends without the back-and-forth: create an event, share a li
 - **Google login verified on the server.** The frontend receives an `id_token` (OIDC flow with `state` and `nonce`) and the backend validates it, requires a verified email, and wipes the existing password if the account existed unverified, to prevent a *pre-hijacking* attack.
 - **Tests against a real database.** Tables are truncated between tests and the database is never mocked. Only external services (push and email) are mocked; real calls are never made.
 - **An AI feature with the model on a short leash.** The model only reads informal Spanish and extracts title, days and times through a forced tool call; everything with a right answer (event or poll, default time, dropping past dates, caps, time zones) is plain code with tests. A 48-case eval set scores it field by field, and a daily limit per user and for the whole app is the spending ceiling. Details [below](#create-with-ai).
+- **A public demo that cannot touch real data.** Visitors get a self-cleaning guest account; its events and polls only work for other guest accounts, and its invite links are dummies. See [below](#demo-mode).
 - **Encrypted, tested backups.** A daily dump taken with a read-only role, checked with `pg_restore --list` and encrypted with [age](https://github.com/FiloSottile/age) before it leaves the machine. They live in a separate private repository, and a full restore has been tested.
 - **Endpoints that act on the caller's own resource** (`/users/me`, `/events/{id}/attendance`), with no IDs in the path for things only the authenticated user can do.
 - **Push per user, not per browser.** A browser keeps a single subscription shared by every user who logs in on that device, so the UI asks the backend who it belongs to before showing its state.
@@ -151,7 +153,7 @@ In `/docs`, use the "Authorize" button with the same email and password.
 ### Users
 
 - `POST /users` (public) — sign-up (`email`, `first_name`, `last_name`, `password`; optional `language` and `avatar_base64`, either bare base64 or a data URL). The avatar is decoded, validated as a real image, center-cropped to a square, resized to 256x256 and re-compressed as JPEG before it is stored (`app/utils/avatar.py: process_avatar`) — the crop and size the client sends are never trusted. `422` if it isn't a valid image or is larger than 8 MB once decoded.
-- `GET /users`, `GET /users/me`, `GET /users/{id}` — include `avatar_url` (`/users/{id}/avatar`) or `null` if the user has no picture.
+- `GET /users/me` — includes `avatar_url` (`/users/{id}/avatar`) or `null` if the user has no picture, and `is_guest`. There is no endpoint that lists users or reads another user's profile: it would hand every email to any account (and so to anyone, now that the demo makes accounts free).
 - `PATCH /users/me` — edits your own name, language and/or picture. Every field is optional and independent: `first_name`/`last_name`, `language`, `avatar_base64` (replaces the picture, same processing and validation as at sign-up) and `remove_avatar: true` (removes the current picture). Sending `avatar_base64` together with `remove_avatar: true` makes no sense — `remove_avatar` wins.
 - `PATCH /users/me/password` — changes your password (needs the current one).
 - `DELETE /users/me` — deletes your account and everything that hangs from it.
@@ -166,6 +168,11 @@ In `/docs`, use the "Authorize" button with the same email and password.
 - `POST /auth/google` (public) — signs in with a Google `id_token` plus the `nonce` the frontend generated; creates the account if it doesn't exist.
 - `POST /auth/verify-email`, `POST /auth/resend-verification` — email verification. Confirming answers `400` for an invalid or expired token.
 - `POST /auth/password-reset/request`, `POST /auth/password-reset/confirm` — password recovery. Requesting it (like resending the verification) always answers `204` whether or not the email has an account, so it can't be used to find out who is registered.
+
+### Demo accounts
+
+- `POST /guest` (public) — starts a demo account in the given `language` and returns a token valid for 24 hours. `429` (`guest_rate_limited`, `guest_limit_reached`) past the per-IP or the daily limit.
+- `GET /guest/sample-invite` — the invite token of the demo's sample event, owned by one of the made-up friends. Demo accounts only.
 
 ### Events
 
@@ -203,7 +210,7 @@ The model is deliberately simple: a row in `attendees` (`app/models/attendee.py`
 
 ### Admin
 
-- `GET /admin/stats` — totals and new users and events over the last day, week and month, plus the split between password and Google accounts. Requires the email to be listed in `ADMIN_EMAILS` and verified.
+- `GET /admin/stats` — totals and new users and events over the last day, week and month, plus the split between password and Google accounts. Demo accounts and what they own are left out. Requires the email to be listed in `ADMIN_EMAILS` and verified.
 
 ## Tests
 
@@ -353,6 +360,16 @@ python -m evals.run_eval --min-pass 0.9   # exit code 1 below 90%, for a pre-mer
 Latest full run (Claude Haiku 4.5 on Bedrock): all 48 cases pass, at about 1.4 s and an estimated US$0.0035 per request. The prompt was tuned against this same set, so read it as a regression check and not as a promise about phrases nobody has tried; the history and the caveats are in [docs/create-with-ai.md](docs/create-with-ai.md#results).
 
 Setup is in [DEPLOY.md](DEPLOY.md#ai-feature-aws-bedrock), the design notes are in [docs/create-with-ai.md](docs/create-with-ai.md), and `infra/bedrock/` has the Terraform for a least-privilege IAM user.
+
+## Demo mode
+
+A visitor who is not signed in sees a landing page (`pages/Landing.tsx`, at `/`) with a "Try it without signing up" button, also offered on the login and register screens. It calls `POST /guest` (`app/guests.py`), which creates a guest account and logs it in.
+
+- **Sample data.** In the visitor's language: an event it owns (a barbecue, with attendees and comments), a date poll it owns (with votes) and an event owned by one of its made-up friends, which it can only reach through its invite link, like any event. That link is in the banner every demo screen shows, next to "Create account". Dates are computed from today. All three have an embedded map, using Google's `maps?q=…&output=embed` form, which needs no API key (the backend has none; the real app builds its links in the browser with the Maps key). The friends are real rows that cannot log in (no password, an address on `guest.example.com`, a reserved domain).
+- **Demo and real data never mix.** A demo event or poll can only be used by demo accounts, and demo accounts can only use demo events and polls (`app/auth.py: ensure_demo_isolation`, `403` with `demo_event` or `real_event`). The invite link of anything a guest owns is a dummy (`/invite/demo`) that opens a page saying it is a test event, so the real token never leaves the server. A person who opens a demo invitation sees the same notice instead of a join form.
+- **It cleans itself.** Guests and their friends are deleted after `GUEST_TTL_HOURS` (24); the friends point at their guest with `ON DELETE CASCADE`, so deleting the guest is enough. There is no scheduler: expired guests are removed whenever a new one starts.
+- **Limits.** `GUEST_MAX_PER_IP_PER_HOUR` (kept in memory, so it resets on restart; the client address comes from `X-Forwarded-For`, which can be spoofed, so it is a speed bump) and `GUEST_DAILY_LIMIT_GLOBAL` (counted in the database, the real backstop). A guest has the same AI limits as any user.
+- **Left out.** Demo accounts get no verification email or push notifications, cannot set a password, and are excluded from the admin figures.
 
 ## Not done yet
 

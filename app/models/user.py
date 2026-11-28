@@ -1,7 +1,7 @@
 import hashlib
 from datetime import datetime
 
-from sqlalchemy import DateTime, LargeBinary, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, LargeBinary, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
@@ -21,6 +21,13 @@ class User(Base):
     language: Mapped[str] = mapped_column(String(5), nullable=False, server_default="es", default="es")
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     avatar: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    # Demo accounts (see app/guests.py): the visitor's own guest account and the made-up friends created with it.
+    # Nothing they own is real, and none of it is reachable by regular users (and vice versa).
+    is_guest: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # Set only on the made-up friends: the guest they were created for. Deleting that guest deletes them too.
+    guest_of_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     events: Mapped[list["Event"]] = relationship(back_populates="owner", cascade="all, delete-orphan")

@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     ai_daily_limit_per_user: int = 10
     ai_daily_limit_global: int = 300
 
+    # Demo ("guest") accounts: how long one lasts, how many one IP may start per hour (in memory, resets on
+    # restart) and how many may be started across the whole app in 24 hours (counted in the database).
+    guest_ttl_hours: int = 24
+    guest_max_per_ip_per_hour: int = 5
+    guest_daily_limit_global: int = 200
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
