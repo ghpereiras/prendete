@@ -14,11 +14,11 @@ Plan things with friends without the back-and-forth: create an event, share a li
 
 - **Events**: date, duration and description, location with search and map, attendee limit and registration deadline. Every event has its own invite link (which can be regenerated); whoever opens it joins with an optional comment. The host can edit and delete it, and clean up past events.
 - **Date polls**: propose several dates, friends vote for the ones that work for them and everybody sees who voted for what. The host picks one and an event is created with the people who voted for that date. Polls can also be edited and deleted.
-- **Create with AI**: describe a plan in your own words ("asado en lo de Juli, viernes a las 21 o sábado a las 20") and the app drafts the event or the poll for you, dates and times included. One date makes an event, several make a poll. It only fills in the form; nothing is saved until you review it. Built on AWS Bedrock, see [below](#create-with-ai).
+- **Create with AI**: describe a plan in your own words, in Spanish or English ("asado en lo de Juli, viernes a las 21 o sábado a las 20") and the app drafts the event or the poll for you, dates and times included. One date makes an event, several make a poll. It only fills in the form; nothing is saved until you review it. Built on AWS Bedrock, see [below](#create-with-ai).
 - **Try it without signing up**: a landing page for visitors, with a demo button that creates a throwaway account that already has sample data (an event, a poll, a sample invitation from "someone else"). Demo data never mixes with real data, and everything is deleted after 24 hours. See [below](#demo-mode).
 - **Accounts**: sign up with email and password (with email verification and password recovery) or with Google. Profile picture, and account deletion from the profile page.
 - **Push notifications** (Web Push) when an event changes or is cancelled, or when a poll's date is confirmed. Each person turns them on for their own account.
-- **Installable app** (PWA) in **English and Spanish**.
+- **Installable app** (PWA) in **English and Spanish**. It opens in the browser's language (Spanish for a Spanish browser, English otherwise); a choice made with the flag, or the language saved on the account, wins.
 - **Admin dashboard** with usage metrics (total and new users and events, how many people signed up with a password and how many with Google), only for the emails listed in `ADMIN_EMAILS`.
 - Terms of use and privacy policy.
 
@@ -52,6 +52,8 @@ app/         API: routers, SQLAlchemy models, schemas, push and email logic
 alembic/     Migrations
 tests/       pytest
 frontend/    React + Vite + TypeScript
+evals/       Eval sets and runner for the AI feature (Spanish and English)
+infra/       Terraform for the AI feature's least-privilege IAM user
 docs/        Design notes and screenshots
 ```
 
@@ -131,7 +133,7 @@ All users share the password `password123`; `demo@example.com` is a good account
 
 ## Authentication
 
-Every route requires a JWT except the public ones: sign-up (`POST /users`), the auth endpoints (login, Google login, email verification, password reset), the invite previews (`GET /events/invite/{token}` and `GET /event-polls/invite/{token}`), avatars (`GET /users/{id}/avatar`) and `GET /health`.
+Every route requires a JWT except the public ones: sign-up (`POST /users`), the auth endpoints (login, Google login, email verification, password reset), starting a demo account (`POST /guest`), the invite previews (`GET /events/invite/{token}` and `GET /event-polls/invite/{token}`), avatars (`GET /users/{id}/avatar`) and `GET /health`.
 
 ```bash
 # sign up
@@ -206,7 +208,7 @@ The model is deliberately simple: a row in `attendees` (`app/models/attendee.py`
 
 ### AI
 
-- `POST /ai/plan-draft` — takes `{text, timezone}` and returns a draft (`kind`: `event` or `poll`, title, description, location, duration, attendee limit, dates in UTC and warning codes) to prefill the create forms. It saves nothing. Answers `503` if the feature is switched off, `429` when the daily limit is reached and `502` if the model fails.
+- `POST /ai/plan-draft` — takes `{text, timezone}` (plus an optional `language`, `es` or `en`, the app's language, which only breaks the tie for a date written in digits such as 12/11) and returns a draft (`kind`: `event` or `poll`, title, description, location, duration, attendee limit, dates in UTC and warning codes) to prefill the create forms. It saves nothing. Answers `503` if the feature is switched off, `429` when the daily limit is reached and `502` if the model fails.
 
 ### Admin
 
@@ -264,7 +266,7 @@ Pages:
 - `/profile` — protected, your name, email, picture, password and notification settings.
 - `/admin` — protected, usage dashboard for admins.
 
-All pages share a fixed header at the very top (`components/Header.tsx`, mounted once in `App.tsx`): on the left a round button with a house icon that goes to `/` (which in turn redirects to `/events`); in the middle the large title of the current page (each page sets it with `usePageTitle` from `context/PageTitleContext.tsx` — dynamic for pages like the event detail, which shows the event's real name instead of fixed text; on `/events` it shows a greeting instead of a generic title); and on the right a "+" menu to create an event or a poll, the language selector (flag of the active language) and, when logged in, a round icon with the user's initial that opens "My profile" / "Log out" on hover or click (`components/LanguageSwitcher.tsx`, `components/AccountMenu.tsx`, coordinated by `context/TopBarMenuContext.tsx` so only one is open at a time). There is no sidebar or side navigation — the whole app hangs from that header.
+All pages share a fixed header at the very top (`components/Header.tsx`, mounted once in `App.tsx`): on the left a round button with a house icon that goes to `/` (which redirects to `/events` when signed in; a visitor gets the landing page); in the middle the large title of the current page (each page sets it with `usePageTitle` from `context/PageTitleContext.tsx` — dynamic for pages like the event detail, which shows the event's real name instead of fixed text; on `/events` it shows a greeting instead of a generic title); and on the right a "+" menu to create an event or a poll, the language selector (flag of the active language) and, when logged in, a round icon with the user's initial that opens "My profile" / "Log out" on hover or click (`components/LanguageSwitcher.tsx`, `components/AccountMenu.tsx`, coordinated by `context/TopBarMenuContext.tsx` so only one is open at a time). There is no sidebar or side navigation — the whole app hangs from that header.
 
 `/events` (`pages/Events.tsx`) combines two independent filters, both using the same reusable `components/SegmentedFilter.tsx`:
 - **By date** (Upcoming events / Past events / Polls) — computed on the client by comparing `starts_at` with the current time; upcoming events sort ascending (soonest first), past events sort descending (most recent first).
@@ -344,6 +346,7 @@ How it is built:
 
 - **Structured output through tool calling.** `app/llm.py` calls the Bedrock Converse API forcing a single tool (`draft_plan`), so the answer is a JSON object and not text to parse. It is the only module that touches the network.
 - **The model reads, the code decides.** `app/plan_draft.py` gives the model today's date and a ready-made 21-day calendar (models are bad at weekday arithmetic) and then applies every rule that has a right answer, so it is the same each time and has tests: event or poll by number of dates, a bare hour like "a las 9" becomes the evening, "el sábado que viene" is the nearest Saturday, "los próximos 5 martes" is expanded into dates, a time estimated from the kind of plan (the pool is in the afternoon), a default time with a warning, past and duplicate dates dropped, a cap on options, and time zones. Where the model kept getting a rule wrong, its job became reporting a fact and the code applies the rule. The full reasoning, with the cases that shaped it, is in [docs/create-with-ai.md](docs/create-with-ai.md).
+- **Spanish and English.** The draft follows the language the user typed, never the app's: an English message gets an English title. Whatever has a right answer stays in code here too: the model only copies the two numbers of a date like 12/11 and says which language the message is in, and the code decides the order (a number above 12 is the day; otherwise the typed language, then the app's).
 - **The user stays in charge.** The result only prefills the form, anything the model was unsure about is flagged, and the text the user typed is wrapped as data and never treated as instructions.
 - **A spending ceiling in the app.** Every call is logged in `ai_requests` (tokens and latency, never the text) and that table is what the limits count: `AI_DAILY_LIMIT_PER_USER` and `AI_DAILY_LIMIT_GLOBAL` over any 24 hours. Failed calls count too, so a retry loop cannot run up the bill. An AWS budget alert only sends an email, so it is not a substitute.
 - **Switched off by default.** With `BEDROCK_MODEL_ID` empty the endpoint answers 503 and the rest of the app is unaffected.
@@ -356,7 +359,7 @@ python -m evals.run_eval --min-pass 0.9   # exit code 1 below 90%, for a pre-mer
 python -m evals.run_eval --cases evals/cases_en.jsonl   # the English set
 ```
 
-`evals/cases.jsonl` holds Argentine-Spanish phrases with the expected result: weekday arithmetic ("el sábado que viene"), evening hours ("a las 10" is 22:00), alternatives ("viernes o sábado"), recurring days ("los próximos 5 martes"), "somos 10" which is not a capacity, a past date, a prompt-injection attempt and one sentence in English. The run prints accuracy per field, tokens, latency and an estimated cost, and saves a report in `evals/results/`. It needs real AWS credentials and spends a few cents; the tests in `tests/test_eval_cases.py` check the eval set itself without any network.
+`evals/cases.jsonl` holds Argentine-Spanish phrases with the expected result: weekday arithmetic ("el sábado que viene"), evening hours ("a las 10" is 22:00), alternatives ("viernes o sábado"), recurring days ("los próximos 5 martes"), "somos 10" which is not a capacity, a past date, a prompt-injection attempt and one sentence in English. `evals/cases_en.jsonl` (54 cases) does the same for English and adds the things that depend on language: "next Friday", a date in digits such as 12/11 (read by the language it was typed in, with the app's language as a tie-break), morning plans like "breakfast at 9" and cases where the typed language is not the app's. The run prints accuracy per field, tokens, latency and an estimated cost, and saves a report in `evals/results/`. It needs real AWS credentials and spends a few cents; the tests in `tests/test_eval_cases.py` check the eval set itself without any network.
 
 Latest full runs (Claude Haiku 4.5 on Bedrock): 47 of 48 on the Spanish set and 53 of 54 on the English one. The one failure in each is a different case from run to run (an optional field the model left out), so read them as about 98%, not as a fixed list of misses; about 1.4 s and an estimated US$0.0035 per request. The prompt was tuned against this same set, so read it as a regression check and not as a promise about phrases nobody has tried; the history and the caveats are in [docs/create-with-ai.md](docs/create-with-ai.md#results).
 
