@@ -1,6 +1,8 @@
 import base64
 import io
 
+from unittest.mock import patch
+
 import pytest
 from PIL import Image
 
@@ -30,6 +32,39 @@ def test_process_avatar_rejects_oversized_payload():
     huge = base64.b64encode(b"0" * (9 * 1024 * 1024)).decode()
     with pytest.raises(InvalidAvatarError):
         process_avatar(huge)
+
+
+def _encoded(fmt: str, size=(40, 30), mode="RGB") -> str:
+    buffer = io.BytesIO()
+    Image.new(mode, size, "red").save(buffer, format=fmt)
+    return base64.b64encode(buffer.getvalue()).decode()
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP"])
+def test_process_avatar_accepts_the_allowed_formats(fmt):
+    image = Image.open(io.BytesIO(process_avatar(_encoded(fmt))))
+    assert image.size == (AVATAR_SIZE, AVATAR_SIZE)
+
+
+@pytest.mark.parametrize("fmt", ["GIF", "BMP", "TIFF", "PPM", "ICO"])
+def test_process_avatar_refuses_other_image_formats_before_decoding_them(fmt):
+    # Valid images, but in formats whose decoders have had memory-safety bugs: they never reach a decoder.
+    with pytest.raises(InvalidAvatarError, match="not a valid image"):
+        process_avatar(_encoded(fmt))
+
+
+def test_process_avatar_refuses_images_with_too_many_pixels():
+    with patch("app.utils.avatar.MAX_PIXELS", 100):
+        with pytest.raises(InvalidAvatarError, match="too large"):
+            process_avatar(_encoded("PNG", size=(20, 20)))  # 400 pixels
+        assert process_avatar(_encoded("PNG", size=(10, 10)))  # exactly 100 is fine
+
+
+def test_a_decompression_bomb_is_a_rejected_image_not_a_server_error():
+    # Pillow raises its own error well beyond its limit; it must become the same 422-able error as any bad image.
+    with patch.object(Image, "MAX_IMAGE_PIXELS", 10):
+        with pytest.raises(InvalidAvatarError, match="too large"):
+            process_avatar(_encoded("PNG", size=(20, 20)))
 
 
 def test_process_avatar_normalizes_to_square_jpeg():
@@ -68,6 +103,20 @@ def test_register_with_avatar_stores_and_serves_it(client):
 
     stored_image = Image.open(io.BytesIO(avatar_response.content))
     assert stored_image.size == (AVATAR_SIZE, AVATAR_SIZE)
+
+
+def test_register_with_an_avatar_in_a_refused_format_is_a_422(client):
+    response = client.post(
+        "/users",
+        json={
+            "email": "tiff@example.com",
+            "first_name": "T",
+            "last_name": "Iff",
+            "password": "secret123",
+            "avatar_base64": _encoded("TIFF"),
+        },
+    )
+    assert response.status_code == 422
 
 
 def test_register_with_invalid_avatar_rejected(client):

@@ -8,6 +8,12 @@ AVATAR_SIZE = 256
 JPEG_QUALITY = 85
 # Matches the client-side cap on the raw file the user picks, before cropping.
 MAX_DECODED_BYTES = 8 * 1024 * 1024
+# The only formats a decoder is ever run for. The cropper sends JPEG; PNG and WebP cover other clients. The sign-up
+# route is public, and Pillow's less common decoders (TIFF, FPX, EPS, PDF, MIC...) are where its memory-safety bugs
+# have been, so anything else is refused before it gets near one.
+ALLOWED_FORMATS = ("JPEG", "PNG", "WEBP")
+# A small file can decode to an enormous image. 25 megapixels is about 75 MB as RGB, and the whole instance has 512 MB.
+MAX_PIXELS = 25_000_000
 
 
 class InvalidAvatarError(ValueError):
@@ -33,9 +39,16 @@ def process_avatar(data: str) -> bytes:
         raise InvalidAvatarError("Image is too large")
 
     try:
-        Image.open(io.BytesIO(raw)).verify()
-        image = Image.open(io.BytesIO(raw))  # verify() consumes the file; reopen to use it
-    except (UnidentifiedImageError, OSError) as exc:
+        probe = Image.open(io.BytesIO(raw), formats=ALLOWED_FORMATS)
+        if probe.width * probe.height > MAX_PIXELS:  # known from the header, before anything is decoded
+            raise InvalidAvatarError("Image is too large")
+        probe.verify()
+        image = Image.open(io.BytesIO(raw), formats=ALLOWED_FORMATS)  # verify() consumes the file; reopen to use it
+    except InvalidAvatarError:  # our own "too large", which is a ValueError and must not be reworded below
+        raise
+    except Image.DecompressionBombError as exc:
+        raise InvalidAvatarError("Image is too large") from exc
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as exc:
         raise InvalidAvatarError("File is not a valid image") from exc
 
     image = image.convert("RGB")

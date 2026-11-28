@@ -123,6 +123,17 @@ Render keeps the deploy history with a "Rollback to this deploy" button — one 
 
 On both Render and Neon, moving from free to a paid plan is a matter of changing the plan in the dashboard — no code or configuration changes needed.
 
+## Keeping dependencies patched
+
+GitHub's Dependabot reads `requirements.txt` and `frontend/package-lock.json` and opens alerts on the repository. It only sees what the manifests list, so two checks are worth running by hand now and then:
+
+```bash
+pip-audit --path .venv/lib/python3.14/site-packages   # every installed Python package, indirect ones included
+cd frontend && npm audit                              # and `npm audit fix` for the non-breaking fixes
+```
+
+Python pins its direct dependencies; the indirect ones (pulled in by `pywebpush`, `email-validator`, `google-auth`, `httpx`) are resolved at install time, so the bottom of `requirements.txt` holds a floor for those an audit has flagged. Pillow deserves the most attention: it decodes files from an unauthenticated route (the avatar on sign-up), so `app/utils/avatar.py` accepts only JPEG, PNG and WebP and caps the pixels, besides keeping the library current.
+
 ## Domain (nic.ar)
 
 **nic.ar has no DNS zone editor of its own** — you can't load A/CNAME/TXT/MX records directly there. It only lets you "delegate" the domain to the nameservers of an external DNS provider, which is where all the real records are loaded. The path taken:
