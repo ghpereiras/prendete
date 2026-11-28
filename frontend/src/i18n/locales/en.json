@@ -550,7 +550,7 @@
       },
       "ai": {
         "title": "Create with AI",
-        "body": "Describe the plan in Spanish, like a chat message (for example «cena el viernes o el sábado a las 21»), and the app drafts the event or the poll.",
+        "body": "Describe the plan like a chat message, in English or Spanish (for example “dinner Friday or Saturday at 9pm”), and the app drafts the event or the poll.",
         "alt": "The Create with AI screen"
       }
     },

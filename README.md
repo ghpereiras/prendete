@@ -39,7 +39,7 @@ Plan things with friends without the back-and-forth: create an event, share a li
 - **Built to run on free tiers.** The Render backend goes to sleep after 15 minutes without traffic, and the Neon database closes its connections when it suspends. To hide that, an external cron keeps the backend awake, the frontend asks it to wake up as soon as it loads and retries instead of showing false errors while it boots, and SQLAlchemy uses `pool_pre_ping` to reopen dead connections. The details, including what did **not** work, are in [DEPLOY.md](DEPLOY.md).
 - **Google login verified on the server.** The frontend receives an `id_token` (OIDC flow with `state` and `nonce`) and the backend validates it, requires a verified email, and wipes the existing password if the account existed unverified, to prevent a *pre-hijacking* attack.
 - **Tests against a real database.** Tables are truncated between tests and the database is never mocked. Only external services (push and email) are mocked; real calls are never made.
-- **An AI feature with the model on a short leash.** The model only reads informal Spanish and extracts title, days and times through a forced tool call; everything with a right answer (event or poll, default time, dropping past dates, caps, time zones) is plain code with tests. A 48-case eval set scores it field by field, and a daily limit per user and for the whole app is the spending ceiling. Details [below](#create-with-ai).
+- **An AI feature with the model on a short leash.** The model only reads informal Spanish (or English) and extracts title, days and times through a forced tool call; everything with a right answer (event or poll, default time, dropping past dates, caps, time zones) is plain code with tests. A 48-case eval set scores it field by field, and a daily limit per user and for the whole app is the spending ceiling. Details [below](#create-with-ai).
 - **A public demo that cannot touch real data.** Visitors get a self-cleaning guest account; its events and polls only work for other guest accounts, and its invite links are dummies. See [below](#demo-mode).
 - **Encrypted, tested backups.** A daily dump taken with a read-only role, checked with `pg_restore --list` and encrypted with [age](https://github.com/FiloSottile/age) before it leaves the machine. They live in a separate private repository, and a full restore has been tested.
 - **Endpoints that act on the caller's own resource** (`/users/me`, `/events/{id}/attendance`), with no IDs in the path for things only the authenticated user can do.
@@ -351,13 +351,14 @@ How it is built:
 Evaluating it, since a prompt change can silently break things:
 
 ```bash
-python -m evals.run_eval                  # all 48 cases against the real model
+python -m evals.run_eval                  # the 48 Spanish cases against the real model
 python -m evals.run_eval --min-pass 0.9   # exit code 1 below 90%, for a pre-merge check
+python -m evals.run_eval --cases evals/cases_en.jsonl   # the English set
 ```
 
 `evals/cases.jsonl` holds Argentine-Spanish phrases with the expected result: weekday arithmetic ("el sábado que viene"), evening hours ("a las 10" is 22:00), alternatives ("viernes o sábado"), recurring days ("los próximos 5 martes"), "somos 10" which is not a capacity, a past date, a prompt-injection attempt and one sentence in English. The run prints accuracy per field, tokens, latency and an estimated cost, and saves a report in `evals/results/`. It needs real AWS credentials and spends a few cents; the tests in `tests/test_eval_cases.py` check the eval set itself without any network.
 
-Latest full run (Claude Haiku 4.5 on Bedrock): all 48 cases pass, at about 1.4 s and an estimated US$0.0035 per request. The prompt was tuned against this same set, so read it as a regression check and not as a promise about phrases nobody has tried; the history and the caveats are in [docs/create-with-ai.md](docs/create-with-ai.md#results).
+Latest full runs (Claude Haiku 4.5 on Bedrock): 47 of 48 on the Spanish set and 53 of 54 on the English one. The one failure in each is a different case from run to run (an optional field the model left out), so read them as about 98%, not as a fixed list of misses; about 1.4 s and an estimated US$0.0035 per request. The prompt was tuned against this same set, so read it as a regression check and not as a promise about phrases nobody has tried; the history and the caveats are in [docs/create-with-ai.md](docs/create-with-ai.md#results).
 
 Setup is in [DEPLOY.md](DEPLOY.md#ai-feature-aws-bedrock), the design notes are in [docs/create-with-ai.md](docs/create-with-ai.md), and `infra/bedrock/` has the Terraform for a least-privilege IAM user.
 

@@ -11,9 +11,20 @@ from app import plan_draft
 from app.schemas.ai import PlanDraft
 from evals.scoring import normalize, score, summarize
 
-CASES = [json.loads(line) for line in Path("evals/cases.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+CASE_FILES = ("evals/cases.jsonl", "evals/cases_en.jsonl")  # the Spanish set and the English one
+CASES = [
+    json.loads(line)
+    for path in CASE_FILES
+    for line in Path(path).read_text(encoding="utf-8").splitlines()
+    if line.strip()
+]
+KNOWN_CASE_KEYS = {"id", "text", "expect", "now", "language"}
 KNOWN_EXPECT_KEYS = {"kind", "dates", "max_attendees", "title_has", "location_has", "description_has", "duration_minutes", "warnings"}
-WEEKDAYS = {"lunes": 0, "martes": 1, "miércoles": 2, "jueves": 3, "viernes": 4, "sábado": 5, "domingo": 6}
+WEEKDAYS = {
+    "lunes": 0, "martes": 1, "miércoles": 2, "jueves": 3, "viernes": 4, "sábado": 5, "domingo": 6,
+    "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6,
+}
+WEEKDAY_NUMBER = re.compile(r"(%s) (?:the )?(\d{1,2})(?:st|nd|rd|th)?\b" % "|".join(WEEKDAYS))
 TZ = ZoneInfo(plan_draft.DEFAULT_TZ)
 
 
@@ -25,6 +36,14 @@ def test_there_are_enough_cases_and_ids_are_unique():
     assert len(CASES) >= 30
     ids = [c["id"] for c in CASES]
     assert len(ids) == len(set(ids))
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c["id"])
+def test_case_has_only_known_keys(case):
+    assert set(case) <= KNOWN_CASE_KEYS
+    assert {"id", "text", "expect", "now"} <= set(case)
+    # The language of the app when the text was typed: it decides the order of a numeric date like 12/11.
+    assert case.get("language") in (None, "es", "en")
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c["id"])
@@ -44,7 +63,7 @@ def test_case_is_well_formed(case):
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c["id"])
 def test_weekday_names_in_the_text_match_the_labelled_date(case):
     """"viernes 20" must really be the 20th of a Friday in the labelled month, or the label is wrong."""
-    for name, number in re.findall(r"(lunes|martes|miércoles|jueves|viernes|sábado|domingo) (\d{1,2})\b", case["text"].lower()):
+    for name, number in WEEKDAY_NUMBER.findall(case["text"].lower()):
         matches = [
             datetime.fromisoformat(stamp).date()
             for stamp in case["expect"]["dates"]
@@ -135,3 +154,23 @@ def test_summary_handles_no_cases():
 def test_labels_use_a_real_calendar():
     # Sanity anchor for the whole file: the pinned "now" really is a Wednesday.
     assert date(2026, 11, 4).weekday() == 2
+
+
+def test_prompt_examples_do_not_repeat_eval_inputs():
+    """An eval only measures something while the model has not seen its answers (it happened twice: the first
+    time with "Somos 10", and again with "a las 8 de la noche"). Quoted examples of two words or more, or with
+    a digit, must not appear inside any eval input; single words like "mañana" or "tonight" cannot be avoided."""
+    rules = " ".join(plan_draft._RULES.split())
+    # Vocabulary the rules are about ("pasado mañana is in two days"): the prompt has to name these words, and the
+    # Spanish cases for them were written before this guard, so they only check that the rule is followed.
+    allowed = {
+        normalize(phrase)
+        for phrase in ("de la semana que viene", "la semana que viene", "que viene", "esta noche", "pasado mañana", "puede ser")
+    }
+    for quoted in re.findall(r'"([^"\n]{3,})"', rules):
+        if len(quoted.split()) < 2 and not re.search(r"\d", quoted):
+            continue
+        if normalize(quoted) in allowed:
+            continue
+        hits = [c["id"] for c in CASES if normalize(quoted) in normalize(c["text"])]
+        assert not hits, f'the prompt quotes {quoted!r}, which is an eval input in {hits}'

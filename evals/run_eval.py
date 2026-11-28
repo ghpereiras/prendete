@@ -2,6 +2,7 @@
 
     python -m evals.run_eval                       # all cases
     python -m evals.run_eval --ids asado-sabado    # just those
+    python -m evals.run_eval --cases evals/cases_en.jsonl   # the English set (report in results/last_run_en.json)
     python -m evals.run_eval --min-pass 0.9        # exit 1 below 90% (for CI or a pre-merge check)
 
 Needs BEDROCK_MODEL_ID and AWS credentials (the same settings the app uses), and it spends real tokens: about a
@@ -33,8 +34,11 @@ def main() -> int:
     parser.add_argument("--min-pass", type=float, default=0.0, help="exit 1 if the pass rate is below this (0-1)")
     parser.add_argument("--price-in", type=float, default=1.0, help="USD per million input tokens (check your model's price)")
     parser.add_argument("--price-out", type=float, default=5.0, help="USD per million output tokens")
-    parser.add_argument("--report", type=Path, default=HERE / "results" / "last_run.json")
+    parser.add_argument("--report", type=Path, help="default: results/last_run.json, or last_run_en.json for cases_en.jsonl")
     args = parser.parse_args()
+    if args.report is None:
+        # One report per cases file, so running the English set does not overwrite the Spanish report.
+        args.report = HERE / "results" / (args.cases.stem.replace("cases", "last_run") + ".json")
 
     if not settings.bedrock_model_id:
         print("BEDROCK_MODEL_ID is empty: set it (and the AWS credentials) in .env first.", file=sys.stderr)
@@ -52,7 +56,7 @@ def main() -> int:
     for case in cases:
         now = datetime.fromisoformat(case["now"]).replace(tzinfo=tz)
         try:
-            draft, usage = plan_draft.generate(case["text"], now=now)
+            draft, usage = plan_draft.generate(case["text"], now=now, language=case.get("language"))
         except Exception as exc:  # a failed call is a failed case, not a crashed run
             result = CaseScore(case["id"], error=f"{type(exc).__name__}: {exc}")
         else:

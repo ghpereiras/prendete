@@ -11,6 +11,8 @@ class PlanDraftRequest(BaseModel):
     text: str = Field(min_length=1, max_length=600)
     # IANA name from the browser (Intl.DateTimeFormat().resolvedOptions().timeZone); anything unknown falls back.
     timezone: str | None = Field(default=None, max_length=64)
+    # The language of the app, not of the text: it only breaks ties, like the order of a date written as 12/11.
+    language: Literal["es", "en"] | None = None
 
     @field_validator("text")
     @classmethod

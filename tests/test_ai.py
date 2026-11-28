@@ -219,6 +219,56 @@ def test_tomorrow_and_night_plans_are_not_mistaken_for_morning_ones(text):
 
 
 @pytest.mark.parametrize(
+    "text",
+    ["Breakfast on Sunday at 9", "Morning run Saturday at 7", "Sunrise hike, meet at 9", "Coffee at 9 tomorrow morning"],
+)
+def test_english_morning_plans_keep_a_bare_hour_in_the_morning(text):
+    draft = plan_draft.build_draft(
+        {"title": "x", "dates": [{"date": "2026-11-08", "time": "09:00", "period_stated": False}]}, NOW, text
+    )
+    assert local(draft.dates[0]) == ("2026-11-08", "09:00")
+
+
+@pytest.mark.parametrize("text", ["Poker night Friday at 9", "Drinks at 9 in the evening", "Dinner at 9, bring a mourning band"])
+def test_english_evening_plans_are_not_mistaken_for_morning_ones(text):
+    draft = plan_draft.build_draft(
+        {"title": "x", "dates": [{"date": "2026-11-08", "time": "09:00", "period_stated": False}]}, NOW, text
+    )
+    assert local(draft.dates[0]) == ("2026-11-08", "21:00")
+
+
+@pytest.mark.parametrize(
+    "text, spoken",
+    [("Team meeting Monday at 9am", "09:00"), ("Reunión a las 9 a.m.", "09:00"), ("Standup at 9:30 am", "09:30"), ("Run at 7 AM", "07:00")],
+)
+def test_an_explicit_am_is_a_stated_part_of_the_day_even_if_the_model_missed_it(text, spoken):
+    # The model returned 09:00 with period_stated false for "9am"; the code must not turn that into 21:00.
+    draft = plan_draft.build_draft(
+        {"title": "x", "dates": [{"date": "2026-11-09", "time": spoken, "period_stated": False}]}, NOW, text
+    )
+    assert local(draft.dates[0]) == ("2026-11-09", spoken)
+
+
+def test_an_am_for_another_hour_does_not_protect_a_bare_hour():
+    draft = plan_draft.build_draft(
+        {"title": "x", "dates": [{"date": "2026-11-09", "time": "10:00", "period_stated": False}]},
+        NOW,
+        "Meeting at 9am, drinks Friday at 10",
+    )
+    assert local(draft.dates[0]) == ("2026-11-09", "22:00")
+
+
+def test_the_a_of_a_spanish_sentence_is_not_an_am():
+    # "a las 9 a mi casa" has "9 a m", which must not read as 9 a.m.
+    draft = plan_draft.build_draft(
+        {"title": "x", "dates": [{"date": "2026-11-09", "time": "09:00", "period_stated": False}]},
+        NOW,
+        "Vengan a las 9 a mi casa",
+    )
+    assert local(draft.dates[0]) == ("2026-11-09", "21:00")
+
+
+@pytest.mark.parametrize(
     "item",
     [
         {"date": "2026-11-07", "time": "10:00", "period_stated": True},   # "a las 10 de la mañana"
@@ -342,7 +392,7 @@ def test_a_plan_with_no_time_gets_an_hour_from_the_part_of_the_day_it_belongs_to
     assert draft.warnings == ["estimated_time"]
 
 
-@pytest.mark.parametrize("period", ["evening", "night", "tarde", "", None, 7, ["afternoon"]])  # evening plans keep the default
+@pytest.mark.parametrize("period", ["any", "evening", "night", "tarde", "", None, 7, ["afternoon"]])  # evening plans keep the default
 def test_an_unknown_or_missing_period_falls_back_to_the_default_hour(period):
     draft = build({"title": "x", "dates": [{"date": "2026-11-08", "typical_period": period}]})
     assert local(draft.dates[0]) == ("2026-11-08", "20:00")
@@ -372,8 +422,10 @@ def test_recurring_days_carry_the_part_of_the_day_too():
 def test_the_part_of_the_day_is_in_the_schema_and_the_rules():
     item = plan_draft.TOOL_SCHEMA["properties"]["dates"]["items"]["properties"]["typical_period"]
     weekly = plan_draft.TOOL_SCHEMA["properties"]["weekly"]["items"]["properties"]["typical_period"]
-    assert item["enum"] == weekly["enum"] == ["morning", "midday", "afternoon", "late_night"]
+    # "any" is a real choice, not an omission: the model must decide, and "any" means the default hour.
+    assert item["enum"] == weekly["enum"] == ["morning", "midday", "afternoon", "late_night", "any"]
     assert "typical_period" in plan_draft.build_system_prompt(NOW)
+    assert "always set" in " ".join(plan_draft.build_system_prompt(NOW).split())
 
 
 def test_malformed_time_is_treated_as_missing():
@@ -450,6 +502,176 @@ def test_unknown_timezone_falls_back_to_buenos_aires():
     assert plan_draft.resolve_timezone("Not/AZone").key == plan_draft.DEFAULT_TZ
     assert plan_draft.resolve_timezone(None).key == plan_draft.DEFAULT_TZ
     assert plan_draft.resolve_timezone("Europe/Madrid").key == "Europe/Madrid"
+
+
+def test_the_prompt_does_not_mention_the_apps_language():
+    # It used to, as a tie-breaker; a hint like that can pull the title towards the app's language.
+    assert "App language" not in plan_draft.build_system_prompt(NOW)
+
+
+def test_the_rules_say_to_keep_the_typed_language_and_to_report_digit_dates():
+    rules = " ".join(plan_draft.build_system_prompt(NOW).split())  # the prompt wraps its lines
+    assert "Never translate" in rules  # an English message must not come back with a Spanish title
+    assert "numeric_date" in rules and "message_language" in rules and "never swap them yourself" in rules
+    assert '"am" or "pm"' in rules
+    properties = plan_draft.TOOL_SCHEMA["properties"]
+    assert "message_language" in properties
+    assert "numeric_date" in properties["dates"]["items"]["properties"]
+
+
+def test_the_app_language_travels_from_the_request_to_the_draft_rules(client):
+    token = register_and_login(client, "a@example.com")
+    args = {"title": "Dinner", "dates": []}
+    with (
+        patch("app.llm.call_tool", return_value=tool_result(args)),
+        patch("app.plan_draft.build_draft", wraps=plan_draft.build_draft) as build_draft,
+    ):
+        assert post_draft(client, token, text="Dinner on 12/11 at 9pm", language="en").status_code == 200
+        assert build_draft.call_args.args[3] == "en"
+        assert post_draft(client, token, text="Cena el 12/11 a las 21").status_code == 200
+        assert build_draft.call_args.args[3] is None
+
+
+def test_an_unsupported_app_language_is_rejected(client):
+    token = register_and_login(client, "a@example.com")
+    with patch("app.llm.call_tool") as model:
+        assert post_draft(client, token, language="fr").status_code == 422
+    model.assert_not_called()
+
+
+# ---------- digit dates: the model copies the numbers, the code decides the order ----------
+
+
+def digit_draft(first, second, message_language=None, app_language=None, **extra):
+    item = {"date": "2026-11-20", "time": "21:00", "period_stated": True, "numeric_date": {"first": first, "second": second}}
+    raw = {"title": "x", "dates": [item], **({"message_language": message_language} if message_language else {})}
+    draft = plan_draft.build_draft({**raw, **extra}, NOW, "", app_language)
+    return local(draft.dates[0])[0] if draft.dates else None
+
+
+@pytest.mark.parametrize(
+    "message_language, app_language, expected",
+    [
+        ("es", None, "2026-11-12"),     # a Spanish message is day/month
+        ("en", None, "2026-12-11"),     # an English one is month/day
+        ("es", "en", "2026-11-12"),     # what was typed beats the app's language...
+        ("en", "es", "2026-12-11"),
+        ("other", "en", "2026-12-11"),  # ...which only breaks a tie when the text gives no clue
+        ("other", "es", "2026-11-12"),
+        (None, "en", "2026-12-11"),
+        (None, None, "2026-11-12"),     # nothing to go on: day/month, as in Argentina
+        ("fr", "en", "2026-12-11"),     # an unknown value counts as no clue
+    ],
+)
+def test_an_ambiguous_digit_date_follows_the_typed_language_then_the_apps(message_language, app_language, expected):
+    assert digit_draft(12, 11, message_language, app_language) == expected
+
+
+@pytest.mark.parametrize("message_language", ["es", "en", "other", None])
+def test_a_number_above_12_can_only_be_the_day(message_language):
+    assert digit_draft(28, 11, message_language) == "2026-11-28"
+    assert digit_draft(11, 28, message_language) == "2026-11-28"
+
+
+def test_a_digit_date_that_has_passed_means_next_year():
+    assert digit_draft(1, 3, "es") == "2027-03-01"
+    assert digit_draft(1, 3, "en") == "2027-01-03"
+
+
+def test_a_digit_date_for_today_stays_today():
+    assert digit_draft(4, 11, "es") == "2026-11-04"  # NOW is 10:00 on 4 November and the time is 21:00
+
+
+def test_the_digits_beat_the_models_own_guess_and_the_relative_weekday_flag():
+    item = {"date": "2026-11-12", "time": "21:00", "relative_weekday": True, "numeric_date": {"first": 12, "second": 11}}
+    draft = plan_draft.build_draft({"title": "x", "dates": [item], "message_language": "en"}, NOW)
+    assert local(draft.dates[0])[0] == "2026-12-11"
+
+
+@pytest.mark.parametrize(
+    "numbers",
+    [
+        {"first": 31, "second": 2},     # 31 February
+        {"first": 13, "second": 14},    # neither can be a month
+        {"first": 0, "second": 5},
+        {"first": 5, "second": 32},
+        {"first": True, "second": 5},   # a boolean is not a number
+        {"first": 4.5, "second": 5},
+        {"first": "4", "second": "7"},
+        {"first": 4},
+        "4/7",
+        [4, 7],
+    ],
+)
+def test_unusable_digits_fall_back_to_the_models_date(numbers):
+    item = {"date": "2026-11-20", "time": "21:00", "period_stated": True, "numeric_date": numbers}
+    draft = plan_draft.build_draft({"title": "x", "dates": [item]}, NOW)
+    assert local(draft.dates[0])[0] == "2026-11-20"
+
+
+# The model sometimes leaves numeric_date out (it did for a message that was only "12/11 21:00"): the code then looks
+# for the digits in the text that fit the date the model guessed.
+
+
+def digit_text_draft(text, guess, message_language=None, app_language=None, **item_extra):
+    item = {"date": guess, "time": "21:00", "period_stated": True, **item_extra}
+    raw = {"title": "x", "dates": [item], **({"message_language": message_language} if message_language else {})}
+    draft = plan_draft.build_draft(raw, NOW, text, app_language)
+    return local(draft.dates[0])[0]
+
+
+@pytest.mark.parametrize("guess", ["2026-11-12", "2026-12-11"])  # either reading of 12/11 finds the digits
+def test_digits_in_the_text_decide_the_order_when_the_model_left_numeric_date_out(guess):
+    assert digit_text_draft("12/11 21:00", guess, "other", "en") == "2026-12-11"
+    assert digit_text_draft("12/11 21:00", guess, "other", "es") == "2026-11-12"
+    assert digit_text_draft("Dinner on 12/11 at 9pm", guess, "en", "es") == "2026-12-11"
+    assert digit_text_draft("Cena el 12/11 a las 21", guess, "es", "en") == "2026-11-12"
+
+
+def test_digits_that_do_not_fit_the_models_date_are_ignored():
+    # "4-8" is a range of hours: the model's date is neither 4 August nor 8 April, so nothing is rewritten.
+    assert digit_text_draft("Cena de 4-8 el sábado", "2026-11-07", "es") == "2026-11-07"
+    assert digit_text_draft("Board games Saturday 4-8pm", "2026-11-07", "en") == "2026-11-07"
+
+
+@pytest.mark.parametrize("text", ["Dinner 2026-11-12 at 9pm", "Dinner 12/11/2026 at 9pm", "Dinner at 12:11", "Dinner at 12.11"])
+def test_iso_dates_dates_with_a_year_and_clock_times_are_not_digit_dates(text):
+    assert digit_text_draft(text, "2026-12-11", "en") == "2026-12-11"  # left as the model wrote it
+
+
+def test_the_reported_numbers_win_over_a_search_of_the_text():
+    item = {"date": "2026-11-20", "time": "21:00", "period_stated": True, "numeric_date": {"first": 3, "second": 5}}
+    draft = plan_draft.build_draft({"title": "x", "dates": [item], "message_language": "es"}, NOW, "12/11 y 3/5")
+    assert local(draft.dates[0])[0] == "2027-05-03"  # 3 May has passed in the year, so it is next year's
+
+
+# ---------- plans that run late ----------
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Salir a bailar el sábado", "Nos vamos al boliche el sábado", "We're going dancing on Saturday", "Pre-party at Leo's on Friday", "Bailamos en lo de Ana"],
+)
+def test_a_late_plan_with_no_time_gets_22_when_the_model_gave_no_part_of_the_day(text):
+    draft = plan_draft.build_draft({"title": "x", "dates": [{"date": "2026-11-07"}]}, NOW, text)
+    assert local(draft.dates[0]) == ("2026-11-07", "22:00")
+    assert draft.warnings == ["estimated_time"]
+
+
+@pytest.mark.parametrize("text", ["Clase de baile el sábado", "Book club on Saturday", "Cenamos en casa el sábado", "Let's meet on Sunday"])
+def test_plans_that_are_not_clearly_late_keep_the_default_hour(text):
+    draft = plan_draft.build_draft({"title": "x", "dates": [{"date": "2026-11-07"}]}, NOW, text)
+    assert local(draft.dates[0]) == ("2026-11-07", "20:00")
+    assert draft.warnings == ["default_time"]
+
+
+def test_the_models_part_of_the_day_and_a_stated_time_beat_the_late_plan_fallback():
+    chosen = plan_draft.build_draft({"title": "x", "dates": [{"date": "2026-11-07", "typical_period": "afternoon"}]}, NOW, "Salir a bailar")
+    assert local(chosen.dates[0]) == ("2026-11-07", "16:00")
+    stated = plan_draft.build_draft(
+        {"title": "x", "dates": [{"date": "2026-11-07", "time": "19:00", "period_stated": True}]}, NOW, "Bailar a las 19"
+    )
+    assert local(stated.dates[0]) == ("2026-11-07", "19:00")
 
 
 def test_calendar_in_the_prompt_is_correct():

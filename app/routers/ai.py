@@ -33,7 +33,7 @@ def create_plan_draft(
 
     started = time.monotonic()
     try:
-        draft, usage = plan_draft.generate(body.text, tz_name=body.timezone)
+        draft, usage = plan_draft.generate(body.text, tz_name=body.timezone, language=body.language)
     except (llm.LlmError, plan_draft.DraftError) as exc:
         # A failed call still counts against the limit, so a retry loop cannot run up the bill.
         crud.ai_request.record(db, current_user.id, ok=False, latency_ms=int((time.monotonic() - started) * 1000))

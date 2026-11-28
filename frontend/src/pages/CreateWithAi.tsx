@@ -14,7 +14,7 @@ function errorKey(err: unknown): string {
 }
 
 export default function CreateWithAi() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
@@ -28,7 +28,7 @@ export default function CreateWithAi() {
     setError(null);
     setLoading(true);
     try {
-      const draft = await draftPlan(text.trim());
+      const draft = await draftPlan(text.trim(), i18n.resolvedLanguage === "en" ? "en" : "es");
       // Several dates are a poll and one (or none) is an event: the draft goes to the form that fits it.
       const state: AiDraftState = { aiDraft: draft };
       navigate(draft.kind === "poll" ? "/polls/new" : "/events/new", { state });

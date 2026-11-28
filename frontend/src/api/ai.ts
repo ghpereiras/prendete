@@ -1,3 +1,4 @@
+import type { Language } from "../i18n";
 import { apiPost } from "./client";
 
 // Codes from the backend; the UI turns them into text (aiPlan.warnings.*).
@@ -20,7 +21,8 @@ export interface AiDraftState {
   aiDraft?: PlanDraft;
 }
 
-export function draftPlan(text: string): Promise<PlanDraft> {
+// `language` is the app's language, not the typed one: it only breaks ties (the order of a date like 12/11).
+export function draftPlan(text: string, language: Language): Promise<PlanDraft> {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return apiPost<PlanDraft>("/ai/plan-draft", { text, timezone });
+  return apiPost<PlanDraft>("/ai/plan-draft", { text, timezone, language });
 }
