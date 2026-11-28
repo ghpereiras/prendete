@@ -7,8 +7,30 @@ import es from "./locales/es.json";
 export const SUPPORTED_LANGUAGES = ["es", "en"] as const;
 export type Language = (typeof SUPPORTED_LANGUAGES)[number];
 
+// First language in the browser's preference list that the app has; English
+// when none of them is supported (fr, pt, de...), since a visitor who doesn't
+// read Spanish is better served by it. The fallbackLng below only fills in
+// missing keys, it is not used to pick the starting language.
+export function browserLanguage(preferences: readonly string[]): Language {
+  for (const tag of preferences) {
+    const base = tag.toLowerCase().split("-")[0];
+    const match = SUPPORTED_LANGUAGES.find((language) => language === base);
+    if (match) return match;
+  }
+  return "en";
+}
+
+const detector = new LanguageDetector();
+detector.addDetector({
+  name: "supportedBrowserLanguage",
+  lookup: () =>
+    typeof navigator === "undefined"
+      ? undefined
+      : browserLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]),
+});
+
 i18n
-  .use(LanguageDetector)
+  .use(detector)
   .use(initReactI18next)
   .init({
     resources: {
@@ -18,9 +40,9 @@ i18n
     fallbackLng: "es",
     supportedLngs: SUPPORTED_LANGUAGES,
     detection: {
-      // Only remember an explicit choice from the language switcher; never
-      // infer from the browser, so the default is always Spanish.
-      order: ["localStorage"],
+      // An explicit choice (the language switcher, or the account's language
+      // after logging in) wins; otherwise the browser's language decides.
+      order: ["localStorage", "supportedBrowserLanguage"],
       caches: ["localStorage"],
       lookupLocalStorage: "prendete_language",
     },
