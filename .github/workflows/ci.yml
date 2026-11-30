@@ -132,3 +132,5 @@ jobs:
       - run: npm run lint -- --max-warnings 4
       # `build` runs `tsc -b` first, so this is also the type check.
       - run: npm run build
+      # Vitest on jsdom: the sign-in, Google callback, email verification and notification-prompt flows.
+      - run: npm test

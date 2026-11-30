@@ -16,6 +16,7 @@ ruff check .                                             # Python lint (CI runs 
 cd frontend && npx tsc -b --noEmit                       # frontend typecheck (always run after touching frontend/src)
 cd frontend && npm run lint                              # oxlint; CI fails above 4 warnings (see "CI/CD" in DEPLOY.md)
 cd frontend && npm run dev                               # dev server
+cd frontend && npm test                                  # frontend tests (Vitest + Testing Library on jsdom; CI runs them)
 alembic upgrade head                                     # apply pending migrations
 alembic revision --autogenerate -m "message"             # new migration
 ```
@@ -40,6 +41,7 @@ alembic revision --autogenerate -m "message"             # new migration
 - `tests/conftest.py` truncates the tables between tests against a real test DB (`prendete_test`); it uses neither sqlite nor DB mocks.
 - **Never hard-code a calendar date in a test.** Creating an event or poll validates "in the future", so a fixed date turns the suite red the day it passes (it happened). Use `in_days(n)` from `tests/conftest.py`.
 - **The AI feature**: the model is reached only through `app.llm.call_tool`; mock that (`patch("app.llm.call_tool")`) and never call Bedrock in tests. A change to the prompt, the tool schema or the model should be followed by `python -m evals.run_eval` and a comparison with the previous run; that needs real AWS credentials, so ask the user to run it. The rules with a right answer belong in `app/plan_draft.py` as code with tests, not in the prompt. Examples written into the prompt must never repeat an input from `evals/cases.jsonl` or `evals/cases_en.jsonl` (`tests/test_eval_cases.py` enforces it for quoted examples; it happened, and it flattered the score); the eval only measures something while the model hasn't seen its answers.
+- **Frontend tests** (`frontend/`, `npm test`): Vitest + Testing Library on jsdom, files next to the code as `*.test.tsx`. They pin the flows that are hard to check by hand: `AuthContext` (token, login, logout, account language), `GoogleCallback`, `VerifyEmail` and `NotificationPrompt`. Mock the module boundary (`vi.mock("../api/auth")`, `../context/useAuth`), never the network; assert on the app's own strings through `i18n.t(...)`, since `src/test/setup.ts` pins the language to English. A test that cannot fail proves nothing: after writing one, break the code it covers on purpose and confirm it goes red (the StrictMode test of `GoogleCallback` only became meaningful once it was made to fail without the `started` guard).
 
 ## Known environment limitation
 
