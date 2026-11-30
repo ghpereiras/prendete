@@ -12,6 +12,7 @@ PyJWT==2.15.0
 python-multipart==0.0.32
 pywebpush==2.5.0
 pytest==9.1.1
+ruff==0.17.6
 httpx==0.28.1
 httpx2==2.13.1
 google-auth==2.59.1

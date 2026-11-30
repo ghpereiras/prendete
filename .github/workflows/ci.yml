@@ -1,0 +1,135 @@
+name: CI
+
+# Runs on every pull request and on every push to main. The job names below are the ones the `main` ruleset
+# requires (see DEPLOY.md, "CI/CD"), so renaming one means updating the ruleset too.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Read-only token: nothing here needs to write to the repository.
+permissions:
+  contents: read
+
+# A new push to the same pull request cancels the run in progress; on main every commit is kept.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHON_VERSION: "3.14"
+  NODE_VERSION: "22"
+  # app/config.py requires these five and the runner has no .env. They are throwaway values, not secrets:
+  # tests never send an email or a push (both are mocked) and sign their own tokens. Real ones live in Render.
+  SECRET_KEY: ci-only-not-a-secret
+  VAPID_PUBLIC_KEY: ci-only-not-a-secret
+  VAPID_PRIVATE_KEY: ci-only-not-a-secret
+  VAPID_CONTACT_EMAIL: ci@example.com
+  BREVO_API_KEY: ci-only-not-a-secret
+
+jobs:
+  python-lint:
+    name: Python lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+      # Only ruff, not the whole requirements file: this job should answer in seconds.
+      - run: pip install "$(grep -i '^ruff==' requirements.txt)"
+      - run: ruff check .
+
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # Same image and credentials as docker-compose.yml; tests/conftest.py connects to exactly this.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: prendete
+          POSTGRES_PASSWORD: prendete
+          POSTGRES_DB: prendete
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U prendete"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
+
+  # The tests build their tables with Base.metadata.create_all, so they never run a migration. This job does:
+  # production applies `alembic upgrade head` on every deploy, and a broken migration there is the costliest
+  # failure this repo can have.
+  migrations:
+    name: Migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: prendete
+          POSTGRES_PASSWORD: prendete
+          POSTGRES_DB: prendete
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U prendete"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://prendete:prendete@localhost:5432/prendete
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Upgrade an empty database to head
+        run: alembic upgrade head
+      - name: Models and migrations agree (a model change needs its migration)
+        run: alembic check
+      - name: Downgrade to base and upgrade again
+        run: |
+          alembic downgrade base
+          alembic upgrade head
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      # A ratchet: oxlint reports 11 warnings today (React purity / effect rules and the fast-refresh
+      # export rule). The run fails if there are more, so the number can only go down. Lower it whenever
+      # warnings are fixed.
+      - run: npm run lint -- --max-warnings 11
+      # `build` runs `tsc -b` first, so this is also the type check.
+      - run: npm run build

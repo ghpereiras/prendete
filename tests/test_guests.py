@@ -140,7 +140,7 @@ def test_a_guests_invite_links_are_dummies_and_the_real_token_never_leaves(clien
 
     real_token = db_session.get(Event, event["id"]).invite_token
     assert real_token != "demo"
-    assert client.get(f"/events/invite/demo").status_code == 404
+    assert client.get("/events/invite/demo").status_code == 404
 
 
 def test_a_regular_users_invite_link_is_real(client):

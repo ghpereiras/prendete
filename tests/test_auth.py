@@ -4,7 +4,7 @@ from unittest.mock import patch
 from app.models.email_verification_token import EmailVerificationToken
 from app.models.password_reset_token import PasswordResetToken
 from app.models.user import User
-from tests.conftest import auth_headers, login, register, register_and_login
+from tests.conftest import auth_headers, register, register_and_login
 
 
 def test_register_creates_user(client):
