@@ -7,6 +7,7 @@ import PollList from "../components/PollList";
 import SegmentedFilter from "../components/SegmentedFilter";
 import { useAuth } from "../context/useAuth";
 import { usePageTitle } from "../context/usePageTitle";
+import { useNow } from "../hooks/useNow";
 
 type TimeFilterValue = "upcoming" | "past" | "polls";
 type OwnerFilterValue = "all" | "mine" | "others";
@@ -18,6 +19,7 @@ export default function Events() {
   const [polls, setPolls] = useState<EventPoll[] | null>(null);
   const [timeFilter, setTimeFilter] = useState<TimeFilterValue>("upcoming");
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilterValue>("all");
+  const now = useNow();
 
   usePageTitle(t("home.greeting", { name: user?.full_name }));
 
@@ -34,7 +36,6 @@ export default function Events() {
     });
   }
 
-  const now = Date.now();
   const timeFiltered = events?.filter((event) =>
     timeFilter === "upcoming"
       ? new Date(event.starts_at).getTime() >= now

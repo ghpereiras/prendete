@@ -22,6 +22,7 @@ import ExpandableText from "../components/ExpandableText";
 import LoadingPage from "../components/LoadingPage";
 import { useAuth } from "../context/useAuth";
 import { usePageTitle } from "../context/usePageTitle";
+import { useNow } from "../hooks/useNow";
 import { formatDateTime } from "../utils/date";
 
 export default function EventDetail() {
@@ -30,6 +31,7 @@ export default function EventDetail() {
   const { eventId } = useParams<{ eventId: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const now = useNow();
   const [event, setEvent] = useState<Event | null>(null);
   const [attendees, setAttendees] = useState<EventAttendee[] | null>(null);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
@@ -162,7 +164,7 @@ export default function EventDetail() {
       ? null
       : Math.max(event.max_attendees - acceptedCount, 0);
   const isOwner = user?.id === event.owner_id;
-  const hasStarted = new Date(event.starts_at).getTime() <= Date.now();
+  const hasStarted = new Date(event.starts_at).getTime() <= now;
   const canEdit = isOwner && !hasStarted;
   const canLeave = !isOwner;
 
