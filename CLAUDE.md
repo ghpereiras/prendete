@@ -14,7 +14,7 @@ Guide for working in this repo. For end-user features and setup see [README.md](
 source .venv/bin/activate && python -m pytest -q       # backend tests (fast, always run after touching app/)
 ruff check .                                             # Python lint (CI runs it; rules in ruff.toml)
 cd frontend && npx tsc -b --noEmit                       # frontend typecheck (always run after touching frontend/src)
-cd frontend && npm run lint                              # oxlint; CI fails above 7 warnings (see "CI/CD" in DEPLOY.md)
+cd frontend && npm run lint                              # oxlint; CI fails above 4 warnings (see "CI/CD" in DEPLOY.md)
 cd frontend && npm run dev                               # dev server
 alembic upgrade head                                     # apply pending migrations
 alembic revision --autogenerate -m "message"             # new migration

@@ -127,8 +127,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      # A ratchet: oxlint reports 7 warnings today (React purity and set-state-in-effect rules). The run
+      # A ratchet: oxlint reports 4 warnings today (the react/set-state-in-effect rule). The run
       # fails if there are more, so the number can only go down. Lower it whenever warnings are fixed.
-      - run: npm run lint -- --max-warnings 7
+      - run: npm run lint -- --max-warnings 4
       # `build` runs `tsc -b` first, so this is also the type check.
       - run: npm run build
