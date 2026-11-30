@@ -4,8 +4,8 @@ import { Navigate } from "react-router-dom";
 import { getAdminStats, type AdminStats, type WindowCounts } from "../api/admin";
 import LoadingPage from "../components/LoadingPage";
 import ProportionBar from "../components/ProportionBar";
-import { useAuth } from "../context/AuthContext";
-import { usePageTitle } from "../context/PageTitleContext";
+import { useAuth } from "../context/useAuth";
+import { usePageTitle } from "../context/usePageTitle";
 import { formatDateTime } from "../utils/date";
 
 function WindowRow({ label, counts }: { label: string; counts: WindowCounts }) {

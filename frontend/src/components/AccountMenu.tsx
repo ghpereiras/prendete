@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { avatarUrl } from "../api/client";
-import { useAuth } from "../context/AuthContext";
-import { useTopBarMenu } from "../context/TopBarMenuContext";
+import { useAuth } from "../context/useAuth";
+import { useTopBarMenu } from "../context/useTopBarMenu";
 
 export default function AccountMenu() {
   const { t } = useTranslation();

@@ -7,7 +7,7 @@ import GuestBanner from "./components/GuestBanner";
 import Header from "./components/Header";
 import NotificationPrompt from "./components/NotificationPrompt";
 import { PageTitleProvider } from "./context/PageTitleContext";
-import { useAuth } from "./context/AuthContext";
+import { useAuth } from "./context/useAuth";
 import ProtectedRoute from "./context/ProtectedRoute";
 import Admin from "./pages/Admin";
 import CreateEvent from "./pages/CreateEvent";

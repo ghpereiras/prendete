@@ -7,8 +7,8 @@ import AiDraftNotice from "../components/AiDraftNotice";
 import DateTimeField from "../components/DateTimeField";
 import EventLocation from "../components/EventLocation";
 import LocationSearch from "../components/LocationSearch";
-import { useAuth } from "../context/AuthContext";
-import { usePageTitle } from "../context/PageTitleContext";
+import { useAuth } from "../context/useAuth";
+import { usePageTitle } from "../context/usePageTitle";
 import { toDatetimeLocalValue } from "../utils/date";
 
 interface FieldErrors {

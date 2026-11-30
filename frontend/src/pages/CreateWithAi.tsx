@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { draftPlan, type AiDraftState } from "../api/ai";
 import { ApiError } from "../api/client";
-import { usePageTitle } from "../context/PageTitleContext";
+import { usePageTitle } from "../context/usePageTitle";
 
 function errorKey(err: unknown): string {
   if (err instanceof ApiError) {

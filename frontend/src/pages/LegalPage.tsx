@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { usePageTitle } from "../context/PageTitleContext";
+import { usePageTitle } from "../context/usePageTitle";
 
 interface Section {
   heading: string;

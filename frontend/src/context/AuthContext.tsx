@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   getCurrentUser,
   login as apiLogin,
@@ -9,6 +9,7 @@ import {
   type User,
 } from "../api/auth";
 import i18n, { type Language } from "../i18n";
+import { AuthContext } from "./useAuth";
 
 // The account's saved language is the source of truth once logged in (it's
 // what backend push notifications are rendered in too) — apply it so the UI
@@ -18,18 +19,6 @@ function syncLanguage(user: User) {
     i18n.changeLanguage(user.language);
   }
 }
-
-interface AuthContextValue {
-  user: User | null;
-  loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  loginWithGoogle: (credential: string, nonce: string) => Promise<void>;
-  loginAsGuest: () => Promise<void>;
-  logout: () => void;
-  updateProfile: (update: ProfileUpdate) => Promise<void>;
-}
-
-const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -97,12 +86,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth(): AuthContextValue {
-  const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return ctx;
 }

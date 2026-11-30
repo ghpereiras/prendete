@@ -5,8 +5,8 @@ import { listEvents, type Event } from "../api/events";
 import EventList from "../components/EventList";
 import PollList from "../components/PollList";
 import SegmentedFilter from "../components/SegmentedFilter";
-import { useAuth } from "../context/AuthContext";
-import { usePageTitle } from "../context/PageTitleContext";
+import { useAuth } from "../context/useAuth";
+import { usePageTitle } from "../context/usePageTitle";
 
 type TimeFilterValue = "upcoming" | "past" | "polls";
 type OwnerFilterValue = "all" | "mine" | "others";

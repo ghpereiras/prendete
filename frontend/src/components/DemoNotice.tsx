@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import StartDemoButton from "./StartDemoButton";
 
 // What a visitor sees instead of a join/vote form when an invite link can't be used:

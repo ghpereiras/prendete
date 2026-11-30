@@ -13,8 +13,8 @@ import Avatar from "../components/Avatar";
 import AvatarPicker from "../components/AvatarPicker";
 import ConfirmModal from "../components/ConfirmModal";
 import PasswordInput from "../components/PasswordInput";
-import { useAuth } from "../context/AuthContext";
-import { usePageTitle } from "../context/PageTitleContext";
+import { useAuth } from "../context/useAuth";
+import { usePageTitle } from "../context/usePageTitle";
 
 const MIN_PASSWORD_LENGTH = 8;
 

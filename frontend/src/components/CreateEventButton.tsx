@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
-import { useTopBarMenu } from "../context/TopBarMenuContext";
+import { useAuth } from "../context/useAuth";
+import { useTopBarMenu } from "../context/useTopBarMenu";
 
 export default function CreateEventButton() {
   const { t } = useTranslation();

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { SUPPORTED_LANGUAGES, type Language } from "../i18n";
-import { useAuth } from "../context/AuthContext";
-import { useTopBarMenu } from "../context/TopBarMenuContext";
+import { useAuth } from "../context/useAuth";
+import { useTopBarMenu } from "../context/useTopBarMenu";
 
 // Each language's own name, in that language — never translated, so it's
 // always recognizable regardless of which language is currently active.

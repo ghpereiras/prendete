@@ -8,7 +8,7 @@ import GoogleSignInButton from "../components/GoogleSignInButton";
 import LegalAgreement from "../components/LegalAgreement";
 import StartDemoButton from "../components/StartDemoButton";
 import PasswordInput from "../components/PasswordInput";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import type { Language } from "../i18n";
 
 interface FieldErrors {

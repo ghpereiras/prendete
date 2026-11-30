@@ -10,7 +10,7 @@ import Avatar from "../components/Avatar";
 import DateTimeField from "../components/DateTimeField";
 import EventLocation from "../components/EventLocation";
 import LocationSearch from "../components/LocationSearch";
-import { usePageTitle } from "../context/PageTitleContext";
+import { usePageTitle } from "../context/usePageTitle";
 import { toDatetimeLocalValue } from "../utils/date";
 
 interface FromPoll {

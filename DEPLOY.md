@@ -118,7 +118,7 @@ Built in steps; this describes what exists today.
 Things worth knowing:
 
 - **Settings in CI.** `app/config.py` requires `SECRET_KEY`, the three VAPID values and `BREVO_API_KEY`, with no defaults, so the app refuses to start in production without them. The workflow sets throwaway values for them; they are not secrets, because tests mock the email and push providers. The real ones live only in Render.
-- **The oxlint warning ratchet.** `npm run lint -- --max-warnings 11` fails if the frontend gets more warnings than today's 11. When warnings are fixed, lower the number in `ci.yml`; do not raise it.
+- **The oxlint warning ratchet.** `npm run lint -- --max-warnings 7` fails if the frontend gets more warnings than today's 7 (it was 11 when CI was added). When warnings are fixed, lower the number in `ci.yml`; do not raise it.
 - **Actions are pinned by commit SHA**, with the version in a comment, and the workflow token is read-only.
 - **Reproducing a run locally** from a clean checkout (no `.env`): export the five variables above, then run the commands in the table.
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getMyPushSubscription, isPushSupported, subscribeToPush } from "../api/push";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import { isIos, isStandalone } from "../utils/platform";
 
 const DISMISSED_KEY_PREFIX = "push_prompt_dismissed_";
