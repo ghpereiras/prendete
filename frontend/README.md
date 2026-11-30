@@ -2,6 +2,8 @@
 
 React 19 + TypeScript + Vite single-page app for [Prendete](../README.md) (events, date polls and "Create with AI"). It talks to the FastAPI backend in the repository root; the app's behaviour and design decisions are described in the [main README](../README.md).
 
+Needs the Node version in [`.node-version`](../.node-version) (`fnm install`, or nvm).
+
 ```bash
 cp .env.example .env     # then fill in the values below
 npm install
