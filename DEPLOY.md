@@ -102,6 +102,36 @@ The landing page's "Try it without signing up" button creates a throwaway guest 
 - **The per-IP limit is a speed bump.** It lives in memory (one Render instance, resets on restart) and reads the first entry of `X-Forwarded-For`, which a client can forge. The daily global limit, counted in the database, is the real ceiling.
 - **Seeing who tried it.** Guests are left out of the admin dashboard on purpose. To count them, query `users` where `is_guest` and `guest_of_id` is null.
 
+## CI/CD
+
+Built in steps; this describes what exists today.
+
+**CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`, four jobs in parallel:
+
+| Job | What it does |
+| --- | --- |
+| `Python lint` | `ruff check .` (rules in `ruff.toml`; lint only, `ruff format` is not enforced yet) |
+| `Backend tests` | Postgres 16 service with the same credentials as `docker-compose.yml`, then `pytest` |
+| `Migrations` | `alembic upgrade head` on an empty database, `alembic check` (models and migrations agree), then `downgrade base` and `upgrade head` again. The tests build their tables with `create_all`, so they never exercise a migration; this job does. |
+| `Frontend` | `npm ci`, `npm run lint` and `npm run build` (the build runs `tsc -b`, so it is also the type check) |
+
+Things worth knowing:
+
+- **Settings in CI.** `app/config.py` requires `SECRET_KEY`, the three VAPID values and `BREVO_API_KEY`, with no defaults, so the app refuses to start in production without them. The workflow sets throwaway values for them; they are not secrets, because tests mock the email and push providers. The real ones live only in Render.
+- **The oxlint warning ratchet.** `npm run lint -- --max-warnings 11` fails if the frontend gets more warnings than today's 11. When warnings are fixed, lower the number in `ci.yml`; do not raise it.
+- **Actions are pinned by commit SHA**, with the version in a comment, and the workflow token is read-only.
+- **Reproducing a run locally** from a clean checkout (no `.env`): export the five variables above, then run the commands in the table.
+
+Baseline before CI existed (measured 2026-11-30): no automated check on pull requests, and every push to `main` deployed straight to production, docs-only commits included.
+
+| Measure | Before |
+| --- | --- |
+| Backend suite (local machine) | 2 min 43 s |
+| Frontend lint / build (local machine) | 0.6 s / 7 s |
+| Render deploy, backend (last 8: install + migrations + start) | median 1 min 26 s, range 1:15 to 1:52 |
+| Render deploy, static site (last 9) | median 18 s, range 13 to 22 s |
+| Commit to production | the deploy time above, with no test gate |
+
 ## Database backups
 
 Backups are **not in this repo**: they live in a separate private repo, `ghpereiras/prendete-backups`, with its own GitHub Actions workflow. Every day at 04:00 (Argentina) it takes a dump of the Neon database, encrypts it with [age](https://github.com/FiloSottile/age) and stores it as an artifact that GitHub deletes after 14 days. The setup guide, the restore runbook and the limitations are in that repo's README.
