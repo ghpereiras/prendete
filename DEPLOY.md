@@ -113,7 +113,7 @@ Built in steps; this describes what exists today.
 | `Python lint` | `ruff check .` (rules in `ruff.toml`; lint only, `ruff format` is not enforced yet) |
 | `Backend tests` | Postgres 16 service with the same credentials as `docker-compose.yml`, then `pytest` |
 | `Migrations` | `alembic upgrade head` on an empty database, `alembic check` (models and migrations agree), then `downgrade base` and `upgrade head` again. The tests build their tables with `create_all`, so they never exercise a migration; this job does. |
-| `Frontend` | `npm ci`, `npm run lint` and `npm run build` (the build runs `tsc -b`, so it is also the type check) |
+| `Frontend` | `npm ci`, `npm run lint`, `npm run build` (the build runs `tsc -b`, so it is also the type check) and `npm test` (Vitest) |
 
 Things worth knowing:
 
