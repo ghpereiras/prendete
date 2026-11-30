@@ -5,7 +5,7 @@ import { ApiError } from "../api/client";
 import { confirmPasswordReset } from "../api/auth";
 import AuthTopBar from "../components/AuthTopBar";
 import PasswordInput from "../components/PasswordInput";
-import { usePageTitle } from "../context/PageTitleContext";
+import { usePageTitle } from "../context/usePageTitle";
 
 const MIN_PASSWORD_LENGTH = 8;
 

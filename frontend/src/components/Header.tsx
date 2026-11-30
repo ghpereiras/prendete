@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import AccountMenu from "./AccountMenu";
 import CreateEventButton from "./CreateEventButton";
 import LanguageSwitcher from "./LanguageSwitcher";
-import { usePageTitleValue } from "../context/PageTitleContext";
+import { usePageTitleValue } from "../context/usePageTitle";
 import { TopBarMenuProvider } from "../context/TopBarMenuContext";
 
 export default function Header() {

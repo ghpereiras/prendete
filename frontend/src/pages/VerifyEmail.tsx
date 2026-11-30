@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 import { verifyEmail } from "../api/auth";
 import AuthTopBar from "../components/AuthTopBar";
-import { usePageTitle } from "../context/PageTitleContext";
+import { usePageTitle } from "../context/usePageTitle";
 
 type Status = "verifying" | "success" | "error";
 

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { requestPasswordReset } from "../api/auth";
 import AuthTopBar from "../components/AuthTopBar";
-import { usePageTitle } from "../context/PageTitleContext";
+import { usePageTitle } from "../context/usePageTitle";
 import type { Language } from "../i18n";
 
 interface FieldErrors {
