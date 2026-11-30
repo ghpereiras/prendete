@@ -231,6 +231,8 @@ alembic upgrade head
 
 ## Frontend — Setup
 
+Node's version is pinned in [`.node-version`](.node-version) (the LTS line), the same file the CI and Render read. Install it with a version manager such as [fnm](https://github.com/Schniz/fnm) (`fnm install` in the repo) or nvm, rather than the operating system's package, which lags behind the security releases.
+
 ```bash
 cd frontend
 npm install

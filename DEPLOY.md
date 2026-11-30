@@ -120,6 +120,8 @@ Things worth knowing:
 - **Settings in CI.** `app/config.py` requires `SECRET_KEY`, the three VAPID values and `BREVO_API_KEY`, with no defaults, so the app refuses to start in production without them. The workflow sets throwaway values for them; they are not secrets, because tests mock the email and push providers. The real ones live only in Render.
 - **The oxlint warning ratchet.** `npm run lint -- --max-warnings 4` fails if the frontend gets more warnings than today's 4 (it was 11 when CI was added). When warnings are fixed, lower the number in `ci.yml`; do not raise it.
 - **Actions are pinned by commit SHA**, with the version in a comment, and the workflow token is read-only.
+- **One Node version everywhere: `.node-version`** (repo root, currently `26`, the LTS line). The CI reads it (`setup-node` with `node-version-file` and `check-latest`, so every run takes the newest 26.x patch), Render reads it, and fnm/nvm read it on a developer's machine. Before it existed there were three versions: Render's default (chosen by the date the service was created), the CI's and the OS package's on the dev machine. The file holds the major, not an exact version, so security patches arrive without an edit. **Render's order of precedence puts the `NODE_VERSION` environment variable of the dashboard above the file**, so it must not be set on the static site, or the file is ignored. The build log's first lines print the version used; check them after changing it.
+- **Moving to a new Node LTS** is a one-line change in `.node-version` (a new even-numbered major becomes LTS every October): open a pull request, wait for the CI, and check the Render build log after the merge. Rolling back is Render's usual "Rollback" button.
 - **Reproducing a run locally** from a clean checkout (no `.env`): export the five variables above, then run the commands in the table.
 
 Baseline before CI existed (measured 2026-11-30): no automated check on pull requests, and every push to `main` deployed straight to production, docs-only commits included.
@@ -161,6 +163,8 @@ GitHub's Dependabot reads `requirements.txt` and `frontend/package-lock.json` an
 pip-audit --path .venv/lib/python3.14/site-packages   # every installed Python package, indirect ones included
 cd frontend && npm audit                              # and `npm audit fix` for the non-breaking fixes
 ```
+
+Node is a dependency too, and no bot in this repository's setup updates `.node-version`. What keeps it patched: the CI and Render resolve the major in that file to the newest patch on every run and build, so a security release reaches them by itself (Render resolves `26` as a semver range, as its docs describe; confirm in the build log that it picked a 26.x); on a developer's machine, `fnm install` (or `nvm install`) fetches it, and the OS package should not be used because it trails the official releases. Watch the [Node.js security announcements](https://nodejs.org/en/blog/vulnerability) and update a machine when one lands.
 
 Python pins its direct dependencies; the indirect ones (pulled in by `pywebpush`, `email-validator`, `google-auth`, `httpx`) are resolved at install time, so the bottom of `requirements.txt` holds a floor for those an audit has flagged. Pillow deserves the most attention: it decodes files from an unauthenticated route (the avatar on sign-up), so `app/utils/avatar.py` accepts only JPEG, PNG and WebP and caps the pixels, besides keeping the library current.
 

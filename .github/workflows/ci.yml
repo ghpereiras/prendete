@@ -18,7 +18,6 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.14"
-  NODE_VERSION: "22"
   # app/config.py requires these five and the runner has no .env. They are throwaway values, not secrets:
   # tests never send an email or a push (both are mocked) and sign their own tokens. Real ones live in Render.
   SECRET_KEY: ci-only-not-a-secret
@@ -123,7 +122,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          # The same file Render and fnm/nvm read, so CI, production and a developer's machine agree.
+          # `check-latest` makes each run take the newest patch of that line (security fixes) instead of
+          # whatever the runner image has cached.
+          node-version-file: .node-version
+          check-latest: true
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
