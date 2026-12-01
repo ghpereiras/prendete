@@ -306,7 +306,7 @@ Two separate things share the domain:
 
 1. Zoho Mail: sign up with a personal email, verify the domain (TXT in Cloudflare) and create the mailboxes.
 2. Use that dedicated mailbox for the Render, Neon and Brevo sign-ups, not a personal email.
-3. Neon: create the DB — **don't run `scripts/seed_data.py` against production** (it creates demo users with a known password, `password123`).
+3. Neon: create the DB — **don't run `scripts/seed_data.py` against production** (it creates demo users with a known password, `password123`, and deletes every user and event; it refuses to run unless `DATABASE_URL` points at `localhost`, but do not rely on that alone).
 4. Backend on Render: deploy, and confirm it answers at its `*.onrender.com` URL before touching DNS.
 5. Frontend on Render: deploy, same check at its temporary URL.
 6. Load all the DNS records together in Cloudflare (domain, `api`, and Zoho's and Brevo's) to minimize propagation round trips.

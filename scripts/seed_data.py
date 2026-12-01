@@ -3,17 +3,20 @@
 Usage (from the project root, with the backend venv active):
     python scripts/seed_data.py
 
-Safe to re-run: it wipes every user/event/attendee before seeding again
-(only makes sense against a dev database — never point this at production).
+Safe to re-run: it wipes every user/event/attendee before seeding again. It refuses to run unless DATABASE_URL
+points at this machine (localhost): the users it creates share a password that is published in the README, and
+wiping a real database would lose everyone's data.
 """
 
 import random
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from app.config import settings  # noqa: E402
 from app.database import SessionLocal  # noqa: E402
 from app.models.attendee import Attendee  # noqa: E402
 from app.models.event import Event  # noqa: E402
@@ -22,6 +25,18 @@ from app.models.user import User  # noqa: E402
 from app.security import hash_password  # noqa: E402
 
 PASSWORD = "password123"
+
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def is_local_database(url: str) -> bool:
+    """True only if the URL's host is this machine. A URL with no host (a unix socket) or one that cannot be read
+    counts as not local: when in doubt the script does not wipe anything."""
+    try:
+        return urlparse(url).hostname in LOCAL_HOSTS
+    except ValueError:
+        return False
+
 
 USERS = [
     ("demo@example.com", "Demo", "User"),
@@ -201,6 +216,11 @@ def seed_polls(db, users: dict[str, User]) -> None:
 
 
 def main() -> None:
+    if not is_local_database(settings.database_url):
+        sys.exit(
+            "Refusing to seed: DATABASE_URL does not point at localhost, and this script deletes every user, event "
+            "and attendee. Point it at a local database (docker compose up -d) and run it again."
+        )
     random.seed(42)
     db = SessionLocal()
     try:
@@ -214,7 +234,9 @@ def main() -> None:
 
     print(f"Seeded {len(USERS)} users, {len(PAST_EVENTS)} past events, {len(FUTURE_EVENTS)} future events.")
     print(f"Seeded {len(POLLS)} date polls, each with voters already picked on some of the dates.")
-    print(f"All users share the password: {PASSWORD}")
+    # Not the value: it is a throwaway credential for local data, published in the README, and a script that
+    # prints a password invites the next one that prints a real one.
+    print("All users share the development password set as PASSWORD in this file (and listed in the README).")
     print("Log in as demo@example.com to see a mix of owned and joined events, plus a pending poll.")
 
 
