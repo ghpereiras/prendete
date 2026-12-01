@@ -106,7 +106,7 @@ The landing page's "Try it without signing up" button creates a throwaway guest 
 
 Built in steps; this describes what exists today.
 
-**CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`, four jobs in parallel:
+**CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: a small `Changes` job that decides what to test (see below), then four jobs in parallel:
 
 | Job | What it does |
 | --- | --- |
@@ -136,7 +136,13 @@ Nothing reaches `main` except through a pull request. The rule is versioned in `
 | Merge commit or squash; no rebase | merge commits keep the branch's commits and their hashes, so a branch stacked on another needs no `git rebase --onto` after the first one lands. Squash stays available for noisy branches. A "linear history" rule is deliberately not enabled: it forbids merge commits |
 | No bypass actors, no deleting `main`, no force push | there is no way around the rule from the repository. For a real emergency, set the ruleset to "Disabled" in Settings (it stays in the audit log) and enable it again afterwards |
 
-The CI must keep running its four jobs on every pull request: a `paths:` filter in `ci.yml` would leave a pull request waiting forever for a check that never starts. A path filter belongs to the deploy, not to the CI.
+**Only the side that changed is tested.** The `Changes` job (`.github/scripts/ci-changes.sh`) looks at the files a pull request changes and skips the jobs of the side it does not touch: a frontend-only pull request does not run `Python lint`, `Backend tests` or `Migrations` (about 2.5 minutes of tests), and a backend-only one does not run `Frontend`. A pull request that touches neither (documentation) runs none of the four and can be merged at once.
+
+- **It is done with job conditions, not with `paths:` on the workflow.** A skipped job counts as passed for a required check, so the ruleset keeps working with the same four names. A `paths:` filter on the workflow would leave a pull request that matches none of the paths waiting forever for checks that never start.
+- **It only skips when it is sure.** The backend runs for `app/`, `alembic/`, `alembic.ini`, `tests/`, `evals/`, `scripts/`, `requirements.txt`, `ruff.toml` and `pytest.ini`; the frontend for `frontend/` and `.node-version`; **everything** runs if a file in `.github/workflows/` changes, if the `Changes` job itself fails, and on every push to `main` (a net under the filter, and the deploy waits for that run). If a test ever starts reading a file outside these lists, add it to `ci-changes.sh`, or a change to that file would skip the test that depends on it.
+- **A skipped job is not a green check.** It shows as "Skipped" in the list. `Changes` writes what it decided to the run's summary.
+
+The path filter of the deploy (see "Deploy") is a different one: it decides what goes to production, from the files changed since the last deploy.
 
 To recreate the rule (a new repository, or after someone deleted it), use the JSON file with the API, or import it in Settings, Rules, Rulesets, "New ruleset", "Import a ruleset":
 

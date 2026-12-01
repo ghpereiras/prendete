@@ -10,8 +10,8 @@ deployed_commit() {
 # Waits until the service at $1 reports commit $2 ($3 is its name, for the log). Render builds and migrates
 # first, so this takes minutes; it gives up after 15.
 wait_for_commit() {
-  local url="$1" sha="$2" name="$3" i
-  for i in $(seq 1 60); do
+  local url="$1" sha="$2" name="$3"
+  for _ in $(seq 1 60); do
     if [ "$(deployed_commit "$url")" = "$sha" ]; then
       echo "$name is running $sha"
       return 0
