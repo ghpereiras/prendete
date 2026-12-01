@@ -1,0 +1,55 @@
+name: DORA metrics
+
+# Computes the delivery metrics of the repository (scripts/dora.py) and writes them as tables to the run's
+# summary, which is the dashboard: Actions, "DORA metrics", the latest run. The data is also kept as a JSON artifact.
+# It reports; nothing here is a check. Definitions and limits: DEPLOY.md, "DORA metrics".
+on:
+  # Every Monday, so there is a fresh record even in a quiet week.
+  schedule:
+    - cron: "11 6 * * 1"
+  # After every run of the deploy workflow, including the ones that found nothing to deploy and the failed ones.
+  workflow_run:
+    workflows: [Deploy]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Days of history to measure
+        type: string
+        default: "30"
+
+# Read-only, and only what the script reads: the runs of the deploy and CI workflows, the merged pull requests with
+# their commits and files, and the date of each deployed commit.
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+# Only the newest report matters.
+concurrency:
+  group: dora
+  cancel-in-progress: true
+
+jobs:
+  report:
+    name: DORA report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      # The script uses only the standard library: nothing to install.
+      - name: Compute the metrics
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DAYS: ${{ inputs.days || '30' }}
+        run: |
+          python scripts/dora.py --days "$DAYS" --markdown dora.md --json dora.json
+          cat dora.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dora-metrics
+          path: dora.json
+          retention-days: 90
