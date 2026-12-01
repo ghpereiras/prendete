@@ -223,7 +223,7 @@ When production is broken after a deploy:
 1. **Roll back in Render** (the button above), on the service that broke. It reuses the build that was already made, so it takes about a minute and does not depend on GitHub or the CI.
 2. **Check what is running**: `curl -s https://api.prendete.ar/health` (field `commit`) for the backend, `curl -s https://prendete.ar/version.json` for the frontend. Compare it with `git log --oneline origin/main`.
 3. **Fix `main`**: a pull request that reverts the bad commit (the pull request page has a "Revert" button) or fixes it. It goes through the CI and the ruleset like any other and the deploy workflow publishes it. Until then production stays on the old version: the next commit that does not touch that service does not put the bad code back.
-4. If a rolled-back service has to be brought up to the tip of `main` without a new commit (the cause was outside the code, say), run the `Deploy` workflow by hand (Actions, Deploy, Run workflow) and choose that service.
+4. If a rolled-back service has to be brought up to the tip of `main` without a new commit (the cause was outside the code, say), run the `Deploy` workflow by hand (Actions, Deploy, Run workflow) and choose that service. It takes about two minutes.
 
 Drill of 2026-12-01 (backend; a one-line comment in `app/main.py` as the change):
 
@@ -232,6 +232,8 @@ Drill of 2026-12-01 (backend; a one-line comment in `app/main.py` as the change)
 | Merge to `main` → the new commit answers on `/health` | about 4 min 54 s: CI 3 min 8 s (the backend tests are most of it), then the deploy workflow 1 min 42 s (hook, build, migrations, wait for the commit). The frontend was not deployed: nothing under `frontend/` changed |
 | Roll back in Render to the previous deploy | about 1 min until `/health` reported the previous commit again |
 | Nothing in GitHub reacts to a rollback | confirmed: no `Deploy` run was started by it, and `/health` kept the previous commit |
+| A documentation-only merge after the rollback | the `Deploy` run took 10 s and reported "Nothing to deploy"; `/health` kept the rolled-back commit, so the reverted code was not put back |
+| Bring the backend to the tip of `main` with a manual `Deploy` run (service: `backend`) | about 2 min 15 s from the click until `/health` reported the tip (the run itself took 1 min 49 s); the frontend was not touched |
 
 Rolling back is about five times faster than deploying a fix, which is why it is the first move and the pull request is the second.
 
