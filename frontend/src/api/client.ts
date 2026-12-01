@@ -15,7 +15,15 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+// Options of the helpers below that are not part of the HTTP request itself.
+export interface ApiOptions {
+  // The endpoint is called with no session, so a 401 is its answer ("that credential is not valid"), not a
+  // sign that the user's own session died. Leave the token alone and let the caller show the error.
+  // Without this, every 401 clears the token and sends the user to /login.
+  unauthenticated?: boolean;
+}
+
+async function request<T>(path: string, options: RequestInit = {}, { unauthenticated = false }: ApiOptions = {}): Promise<T> {
   const token = localStorage.getItem("access_token");
   const headers = new Headers(options.headers);
   if (token) {
@@ -32,10 +40,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     } catch {
       // response had no JSON body
     }
-    if (response.status === 401) {
-      // The JWT is missing/expired/invalid — every call through this helper
-      // is already authenticated, so a 401 here always means the session
-      // died underneath the user. Send them back to log in again.
+    if (response.status === 401 && !unauthenticated) {
+      // The JWT is missing/expired/invalid — an authenticated call that gets a
+      // 401 means the session died underneath the user. Send them back to log
+      // in again.
       localStorage.removeItem("access_token");
       if (window.location.pathname !== "/login") {
         window.location.href = "/login";
@@ -54,12 +62,16 @@ export function apiGet<T>(path: string): Promise<T> {
   return request<T>(path);
 }
 
-export function apiPost<T>(path: string, body: unknown): Promise<T> {
-  return request<T>(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+export function apiPost<T>(path: string, body: unknown, apiOptions?: ApiOptions): Promise<T> {
+  return request<T>(
+    path,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+    apiOptions,
+  );
 }
 
 export function apiPatch<T>(path: string, body: unknown): Promise<T> {

@@ -41,7 +41,13 @@ export async function loginWithGoogle(
   nonce: string,
   language: Language,
 ): Promise<string> {
-  const data = await apiPost<TokenResponse>("/auth/google", { credential, nonce, language });
+  // A rejected Google credential answers 401. That is the result of this call, not a dead session, so it must
+  // reach the caller (GoogleCallback shows the error) instead of redirecting to /login.
+  const data = await apiPost<TokenResponse>(
+    "/auth/google",
+    { credential, nonce, language },
+    { unauthenticated: true },
+  );
   return data.access_token;
 }
 
