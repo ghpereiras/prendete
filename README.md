@@ -127,7 +127,7 @@ Interactive docs at `http://localhost:8000/docs`.
 
 ## Sample data
 
-`scripts/seed_data.py` **deletes** every existing user, event and attendee and loads 10 dummy users with 10 past and 10 upcoming events (each with a random group of attendees). For development only, never against production:
+`scripts/seed_data.py` **deletes** every existing user, event and attendee and loads 10 dummy users with 10 past and 10 upcoming events (each with a random group of attendees). For development only: it refuses to run unless `DATABASE_URL` points at `localhost`.
 
 ```bash
 python scripts/seed_data.py
