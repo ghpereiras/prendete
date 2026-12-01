@@ -14,9 +14,13 @@ vi.mock("../api/auth", () => ({
   updateProfile: vi.fn(),
 }));
 
+// Every value of `loading` the probe was rendered with, in order.
+const loadingSeen: boolean[] = [];
+
 // Shows what the provider exposes, and gives the tests buttons to drive login and logout.
 function Probe() {
   const { user, loading, login, logout } = useAuth();
+  loadingSeen.push(loading);
   return (
     <div>
       <span data-testid="state">{loading ? "loading" : user ? `user:${user.email}` : "anonymous"}</span>
@@ -40,6 +44,14 @@ describe("AuthProvider", () => {
   beforeEach(() => {
     vi.mocked(getCurrentUser).mockReset();
     vi.mocked(apiLogin).mockReset();
+    loadingSeen.length = 0;
+  });
+
+  it("never renders a loading state when there is no saved token, so nothing flashes", async () => {
+    renderProvider();
+
+    await waitFor(() => expect(state()).toBe("anonymous"));
+    expect(loadingSeen).not.toContain(true);
   });
 
   it("is anonymous, without asking the server, when there is no saved token", async () => {

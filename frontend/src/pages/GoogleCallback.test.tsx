@@ -112,6 +112,16 @@ describe("GoogleCallback", () => {
     expect(loginWithGoogle).not.toHaveBeenCalled();
   });
 
+  it("fails cleanly, instead of crashing the page, when the stored sign-in cannot be read", async () => {
+    sessionStorage.setItem(PENDING_KEY, "this is not json");
+    googleRedirectedBack("#id_token=tok-1&state=state-1");
+
+    renderCallback();
+
+    expect(await screen.findByText(i18n.t("google.error"))).toBeTruthy();
+    expect(loginWithGoogle).not.toHaveBeenCalled();
+  });
+
   it("fails when Google sent no id_token", async () => {
     startedSignIn();
     googleRedirectedBack("#error=access_denied&state=state-1");

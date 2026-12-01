@@ -10,18 +10,18 @@ type Status = "verifying" | "success" | "error";
 export default function VerifyEmail() {
   const { t } = useTranslation();
   const { token } = useParams<{ token: string }>();
-  const [status, setStatus] = useState<Status>("verifying");
+  // What the server answered, and for which token. The status shown is derived from it while rendering:
+  // no token is an error with nothing to ask, and an answer for another token does not count.
+  const [outcome, setOutcome] = useState<{ token: string; status: "success" | "error" } | null>(null);
+  const status: Status = !token ? "error" : outcome?.token === token ? outcome.status : "verifying";
 
   usePageTitle(t("verifyEmail.title"));
 
   useEffect(() => {
-    if (!token) {
-      setStatus("error");
-      return;
-    }
+    if (!token) return;
     verifyEmail(token)
-      .then(() => setStatus("success"))
-      .catch(() => setStatus("error"));
+      .then(() => setOutcome({ token, status: "success" }))
+      .catch(() => setOutcome({ token, status: "error" }));
   }, [token]);
 
   return (
