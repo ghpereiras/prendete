@@ -200,7 +200,7 @@ Baseline before CI existed (measured 2026-11-30): no automated check on pull req
 
 ### DORA metrics
 
-`dora.yml` runs `scripts/dora.py`, which asks GitHub for what it already knows (the runs of the deploy and CI workflows, the merged pull requests and their commits) and computes the delivery metrics. **To see them**: Actions, "DORA metrics", the latest run, "Summary". The same data is kept as the `dora-metrics` artifact (JSON, 90 days). It runs every Monday, after every `Deploy` run, and by hand with the number of days to look back. Locally, with the `gh` CLI signed in: `python scripts/dora.py --days 30`.
+`dora.yml` runs `scripts/dora.py`, which asks GitHub for what it already knows (the runs of the deploy and CI workflows, the merged pull requests and their commits) and computes the delivery metrics. **To see them**: the web page at <https://ghpereiras.github.io/prendete/> (the link to share; one self-contained HTML file with the four metrics, two small charts and links to the pull requests, commits and runs behind each number), or Actions, "DORA metrics", the latest run, "Summary". The same data is kept as the `dora-metrics` artifact (JSON, 90 days). It runs every Monday, after every `Deploy` run, and by hand with the number of days to look back. Locally, with the `gh` CLI signed in: `python scripts/dora.py --days 30`.
 
 | Metric | How it is computed here |
 | --- | --- |
@@ -219,6 +219,8 @@ What it cannot see, so that the numbers are read with care:
 - A deployment "contains" a change when its commit is not older than the merge commit; the dates come from the commits API.
 
 The script has tests (`tests/test_dora.py`) and keeps its path lists equal to the deploy workflow's through one of them.
+
+**The page's setup, once**: GitHub Pages must publish from GitHub Actions. In the repository, Settings, Pages, Build and deployment, Source: **GitHub Actions** (or `gh api -X POST repos/ghpereiras/prendete/pages -f build_type=workflow`). Without it the `Publish the page` job fails; the report and the artifact still work. The `publish` job is the only one with the Pages permissions (`pages: write`, `id-token: write`) and uses the official `deploy-pages` action, pinned by SHA like the others; the page is rebuilt from scratch on every run, so it never holds more than the latest report. It is public, like the repository, and shows what the repository already shows (pull request titles, authors, commits).
 
 ## Database backups
 

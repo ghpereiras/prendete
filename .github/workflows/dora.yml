@@ -1,8 +1,9 @@
 name: DORA metrics
 
-# Computes the delivery metrics of the repository (scripts/dora.py) and writes them as tables to the run's
-# summary, which is the dashboard: Actions, "DORA metrics", the latest run. The data is also kept as a JSON artifact.
-# It reports; nothing here is a check. Definitions and limits: DEPLOY.md, "DORA metrics".
+# Computes the delivery metrics of the repository (scripts/dora.py) and shows them in three places: as tables in the
+# run's summary (Actions, "DORA metrics", the latest run), as a JSON artifact, and as a web page on GitHub Pages
+# (https://ghpereiras.github.io/prendete/), which is the link to share. It reports; nothing here is a check.
+# Definitions, limits and the one-time Pages setup: DEPLOY.md, "DORA metrics".
 on:
   # Every Monday, so there is a fresh record even in a quiet week.
   schedule:
@@ -46,10 +47,30 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           DAYS: ${{ inputs.days || '30' }}
         run: |
-          python scripts/dora.py --days "$DAYS" --markdown dora.md --json dora.json
+          python scripts/dora.py --days "$DAYS" --markdown dora.md --json dora.json --html site/index.html
           cat dora.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dora-metrics
           path: dora.json
           retention-days: 90
+      # The page: one HTML file, no script and nothing loaded from elsewhere.
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  publish:
+    name: Publish the page
+    needs: report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Only this job can write to Pages, and it has nothing else: no repository contents, no runs.
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
