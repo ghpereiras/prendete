@@ -2,6 +2,11 @@ name: CI
 
 # Runs on every pull request and on every push to main. The job names below are the ones the `main` ruleset
 # requires (see DEPLOY.md, "CI/CD"), so renaming one means updating the ruleset too.
+#
+# On a pull request, the jobs of a side the change does not touch are skipped (the `changes` job decides). A
+# skipped job counts as passed for a required check, which is why the filter is done with job conditions and not
+# with `paths:` on the workflow: with that, a pull request that touches none of the paths would never get the
+# checks at all and could not be merged. On `main` everything runs.
 on:
   pull_request:
   push:
@@ -27,8 +32,35 @@ env:
   BREVO_API_KEY: ci-only-not-a-secret
 
 jobs:
+  # Decides which sides of the repository a pull request touches (see .github/scripts/ci-changes.sh). Not a
+  # required check, so every job below also runs if this one fails: when in doubt, test everything.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit of the pull request and its two parents.
+          fetch-depth: 2
+      - id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          bash .github/scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
+          {
+            echo "### What this run tests"
+            echo
+            sed 's/^\(.*\)=\(.*\)$/- \1: **\2**/' "$GITHUB_OUTPUT"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   python-lint:
     name: Python lint
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.backend == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -44,6 +76,8 @@ jobs:
 
   backend:
     name: Backend tests
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.backend == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -76,6 +110,8 @@ jobs:
   # failure this repo can have.
   migrations:
     name: Migrations
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.backend == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -113,6 +149,8 @@ jobs:
 
   frontend:
     name: Frontend
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.frontend == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
