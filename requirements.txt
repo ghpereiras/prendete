@@ -1,23 +1,23 @@
-fastapi==0.141.1
-uvicorn[standard]==0.53.0
-sqlalchemy==2.0.54
-alembic==1.20.0
-psycopg[binary]==3.2.10
-pydantic-settings==2.15.0
-email-validator==2.2.0
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+sqlalchemy==2.1.9
+alembic==1.20.1
+psycopg[binary]==3.3.9
+pydantic-settings==2.16.3
+email-validator==2.4.0
 bcrypt==5.0.0
 Pillow==13.0.0
-python-dotenv==1.2.3
-PyJWT==2.15.0
-python-multipart==0.0.32
+python-dotenv==1.2.4
+PyJWT==2.15.1
+python-multipart==0.0.34
 pywebpush==2.5.0
-pytest==9.1.1
+pytest==9.2.0
 ruff==0.17.6
 httpx==0.28.1
-httpx2==2.13.1
-google-auth==2.59.1
+httpx2==2.16.2
+google-auth==2.63.1
 requests==2.34.2
-boto3==1.43.125
+boto3==1.44.10
 tzdata==2026.6
 
 # Indirect dependencies, with a floor: an audit (pip-audit) flagged older versions of these. They are not imported
