@@ -9,6 +9,7 @@ import EventLocation from "../components/EventLocation";
 import LocationSearch from "../components/LocationSearch";
 import { useAuth } from "../context/useAuth";
 import { usePageTitle } from "../context/usePageTitle";
+import { useNow } from "../hooks/useNow";
 import { toDatetimeLocalValue } from "../utils/date";
 
 interface FieldErrors {
@@ -45,6 +46,7 @@ export default function CreatePoll() {
   // the initial state, and never copied in afterwards: what the user edits must not be overwritten.
   const incomingDraft = routerState?.aiDraft ?? null;
   const fromDraft = incomingDraft && !isEditing ? fieldsFromDraft(incomingDraft) : null;
+  const now = useNow();
   const [title, setTitle] = useState(fromDraft?.title ?? "");
   const [description, setDescription] = useState(fromDraft?.description ?? "");
   const [location, setLocation] = useState(fromDraft?.location ?? "");
@@ -243,7 +245,7 @@ export default function CreatePoll() {
               <DateTimeField
                 value={value}
                 onChange={(v) => setDateOption(index, v)}
-                min={toDatetimeLocalValue(new Date())}
+                min={toDatetimeLocalValue(new Date(now))}
               />
               {dateOptions.length > 2 && (
                 <button type="button" onClick={() => removeDateOption(index)}>

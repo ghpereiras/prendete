@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlanDraft } from "../api/ai";
 import { PageTitleContext } from "../context/usePageTitle";
 import { toDatetimeLocalValue } from "../utils/date";
@@ -33,6 +33,10 @@ function renderCreatePoll(state?: unknown) {
   );
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 function dateInputs(container: HTMLElement) {
   return [...container.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]')].map((i) => i.value);
 }
@@ -63,5 +67,21 @@ describe("CreatePoll without a draft", () => {
 
     expect(dateInputs(container)).toEqual(["", ""]);
     expect(screen.getByDisplayValue("3")).toBeTruthy();
+  });
+
+  it("does not let any date be earlier than now, and follows the clock", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2031, 0, 2, 10, 30, 15));
+    const { container } = renderCreatePoll();
+    const mins = () =>
+      [...container.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]')].map((i) => i.min);
+
+    expect(mins()).toEqual(["2031-01-02T10:30", "2031-01-02T10:30"]);
+
+    // A form left open for a while must not offer a time that has already gone by.
+    act(() => {
+      vi.advanceTimersByTime(5 * 60_000);
+    });
+    expect(mins()).toEqual(["2031-01-02T10:35", "2031-01-02T10:35"]);
   });
 });
