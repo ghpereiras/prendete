@@ -1,0 +1,42 @@
+# Dependabot version updates: one weekly pull request per ecosystem, so updates arrive as small, reviewable
+# changes that go through the same CI and `main` ruleset as any other (see DEPLOY.md, "CI/CD").
+# Security updates (the ones opened for an alert) are a separate switch in the repository settings.
+version: 2
+
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # A release must be a week old before a pull request is opened for it, which gives the community time
+    # to catch a compromised or broken version. Security fixes are not delayed by this.
+    cooldown:
+      default-days: 7
+    groups:
+      # Minor and patch bumps travel together; a major one gets its own pull request to read the changelog.
+      python-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      frontend-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Keeps the SHAs that pin every action in .github/workflows (and the version comment beside each) current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

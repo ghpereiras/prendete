@@ -1,0 +1,44 @@
+name: CodeQL
+
+# Static analysis of the code and of the workflows themselves. Results show up in the repository's
+# Security tab (Code scanning), not as a required check: a finding is something to read, and the first run
+# should not block anyone while we learn what it reports.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # Also weekly: new queries are published all the time, and they run against code that did not change.
+  schedule:
+    - cron: "17 5 * * 2"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    # Dependabot's token cannot upload code-scanning results; its changes are analysed on `main` after the merge.
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          # All three languages are interpreted, so there is nothing to build.
+          build-mode: none
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
