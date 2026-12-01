@@ -1,0 +1,137 @@
+name: Deploy
+
+# Production is deployed from here, and only after the CI of that commit on main has passed. Render's own
+# auto-deploy is switched off on both services; each one is deployed by its deploy hook (a URL kept as a
+# repository secret) when something it runs from changed. See DEPLOY.md, "CI/CD".
+#
+# It runs on `workflow_run` and not on `push` so that it can only start once the CI is green. That event runs
+# with the secrets even for pull requests from forks, so the job below is limited to the push to main, never
+# checks out anything but the commit that was merged, and runs no code from the repository except the helper
+# script that commit contains.
+run-name: Deploy ${{ github.event.workflow_run.head_sha || github.sha }}
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # By hand: deploy a service whatever changed. Use it after fixing a failed deploy, or to put back a service
+  # that was rolled back in Render once the cause is fixed on main.
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Which service to deploy from the tip of main
+        type: choice
+        options: [both, backend, frontend]
+        default: both
+
+permissions:
+  contents: read
+  # Read-only: to find the last commit this workflow deployed successfully.
+  actions: read
+
+# One deploy at a time. A run waiting behind another is replaced by a newer one, which is harmless: what a
+# run deploys is decided from the last successful deploy, so the newer run covers the older one's changes.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  BACKEND_URL: https://api.prendete.ar
+  FRONTEND_URL: https://prendete.ar
+  # What each service runs from. A commit that touches none of these (docs, workflows, tests) deploys nothing.
+  BACKEND_PATHS: app alembic alembic.ini requirements.txt
+  FRONTEND_PATHS: frontend .node-version
+
+jobs:
+  deploy:
+    name: Deploy to Render
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # The whole history: the paths changed since the last deploy are compared as a range of commits.
+          fetch-depth: 0
+
+      - name: Decide what to deploy
+        id: plan
+        env:
+          SERVICE: ${{ inputs.service }}
+        run: |
+          set -euo pipefail
+          . .github/scripts/deploy-lib.sh
+
+          if [ -n "$SERVICE" ]; then
+            # By hand: exactly what was asked for.
+            backend=false; frontend=false
+            [ "$SERVICE" != frontend ] && backend=true
+            [ "$SERVICE" != backend ] && frontend=true
+            base="(manual run)"
+          else
+            # The base is the last commit this workflow deployed successfully (its run title is "Deploy <sha>").
+            # A run that failed, or whose CI was red, is not a success, so its changes are picked up by the next one.
+            # The base is not what Render reports: after a rollback in Render, the next unrelated commit
+            # must not put the reverted code back.
+            base=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/deploy.yml/runs?event=workflow_run&status=success&per_page=1" \
+              --jq '.workflow_runs[0].display_title // ""' | sed -n 's/^Deploy \([0-9a-f]\{40\}\)$/\1/p')
+            # shellcheck disable=SC2086  # the path lists are meant to be split
+            backend=$(changed_since "$base" "$SHA" $BACKEND_PATHS)
+            # shellcheck disable=SC2086
+            frontend=$(changed_since "$base" "$SHA" $FRONTEND_PATHS)
+          fi
+
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Deploy plan"
+            echo
+            echo "- Commit: \`$SHA\`"
+            echo "- Compared with: \`${base:-none, first deploy}\`"
+            echo "- Backend: **$backend**"
+            echo "- Frontend: **$frontend**"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The backend goes first, and is waited for, so a new frontend never talks to an old API. Its start
+      # command runs the migrations; the health check path keeps Render from promoting a broken build.
+      - name: Deploy the backend
+        if: steps.plan.outputs.backend == 'true'
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_BACKEND }}
+        run: |
+          set -euo pipefail
+          . .github/scripts/deploy-lib.sh
+          if [ -z "$HOOK" ]; then
+            echo "::error::The repository secret RENDER_DEPLOY_HOOK_BACKEND is not set"
+            exit 1
+          fi
+          trigger_deploy "$HOOK" "$SHA"
+          echo "Backend deploy requested for $SHA"
+          wait_for_commit "$BACKEND_URL/health" "$SHA" "The backend"
+
+      - name: Deploy the frontend
+        if: steps.plan.outputs.frontend == 'true'
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_FRONTEND }}
+        run: |
+          set -euo pipefail
+          . .github/scripts/deploy-lib.sh
+          if [ -z "$HOOK" ]; then
+            echo "::error::The repository secret RENDER_DEPLOY_HOOK_FRONTEND is not set"
+            exit 1
+          fi
+          trigger_deploy "$HOOK" "$SHA"
+          echo "Frontend deploy requested for $SHA"
+          wait_for_commit "$FRONTEND_URL/version.json" "$SHA" "The frontend"
+
+      - name: Nothing to deploy
+        if: steps.plan.outputs.backend == 'false' && steps.plan.outputs.frontend == 'false'
+        run: echo "No file the backend or the frontend run from changed, so production stays as it is."

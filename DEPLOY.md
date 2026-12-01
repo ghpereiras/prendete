@@ -55,7 +55,7 @@ Among the free alternatives that were evaluated:
 
 ## Deploy configuration
 
-1. Connect the GitHub repo to both Render services (web service + static site), auto-deploy on push to `main`.
+1. Connect the GitHub repo to both Render services (web service + static site) with **Auto-Deploy set to "Off"**: production is deployed by `.github/workflows/deploy.yml` once the CI has passed, through each service's deploy hook (see "Deploy" under "CI/CD").
 2. Backend — *start command*:
    ```
    alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
@@ -158,6 +158,29 @@ These are not required checks: they report, and a person decides.
 
 Dependabot's pull requests go through the same rule as yours: they wait for the four checks and are merged by hand. Secret scanning and push protection are enabled in the repository settings.
 
+### Deploy
+
+`deploy.yml` deploys production, and only a commit on `main` whose CI is green. Render's own auto-deploy is off on both services. Before, every push to `main` deployed, tested or not, docs-only commits included.
+
+```
+merge to main → CI (4 jobs) → green? → what changed since the last deploy? → deploy hook → wait until the service reports that commit
+```
+
+- **Only what changed.** It compares the commit with the last one this workflow deployed successfully (the run title is `Deploy <sha>`). The backend deploys if `app/`, `alembic/`, `alembic.ini` or `requirements.txt` changed; the frontend if `frontend/` or `.node-version` did. A commit that touches neither (docs, tests of the other side, workflows) deploys nothing. The paths are in the `env` block of the workflow.
+- **Backend first, then frontend**, each waited for, so a new frontend never talks to an old API. Migrations run in the backend's start command, as before.
+- **It checks that it worked.** `GET /health` returns the commit the backend was built from (`RENDER_GIT_COMMIT`), and the frontend publishes `/version.json` with the same. The workflow waits up to 15 minutes for each to report the commit it deployed; if it never does, the run is red. A deploy Render refused to promote (the health check failed) shows up there.
+- **A red CI deploys nothing**, and its changes are not lost: the next green commit is compared with the last *successful* deploy, so it carries them. The base is that, and not "what Render reports" on purpose: after a rollback in Render, the next unrelated commit must not put the reverted code back.
+- **By hand:** Actions, Deploy, "Run workflow", from `main`, choosing `both`, `backend` or `frontend`. It deploys what you choose whatever changed. Use it when a deploy failed for a reason that is now fixed, or to put back a service that was rolled back once the cause is fixed on `main`.
+- **Security.** It runs on `workflow_run`, which has access to the secrets, so it is limited to a successful CI run caused by a push (never a pull request), checks out only the merged commit and runs nothing from the repository except `.github/scripts/deploy-lib.sh`. Hook URLs are repository secrets; anyone with one can trigger a deploy of the code already on `main`, so rotate them in Render if one leaks.
+
+One-time setup, in this order (the workflow fails loudly if a secret is missing, and a second automatic deploy would race it):
+
+1. In Render, for **each** service: Settings, Build & Deploy, **Auto-Deploy: Off**; then copy its **Deploy Hook** URL (same page).
+2. In GitHub, Settings, Secrets and variables, Actions, add the repository secrets `RENDER_DEPLOY_HOOK_BACKEND` and `RENDER_DEPLOY_HOOK_FRONTEND`.
+3. Merge. The first run has no earlier deploy to compare with, so it deploys both services.
+
+The hook is called with `ref=<commit>`, so Render builds exactly the commit that passed the CI, not whatever `main` is by then. If Render ignored that parameter, the wait for the commit would catch it.
+
 Baseline before CI existed (measured 2026-11-30): no automated check on pull requests, and every push to `main` deployed straight to production, docs-only commits included.
 
 | Measure | Before |
@@ -182,6 +205,8 @@ What to know from this repo:
 ## Rollbacks
 
 Render keeps the deploy history with a "Rollback to this deploy" button — one click, without touching git. It applies to both the backend and the static site.
+
+A rollback in Render does not fight the deploy workflow: it decides from the last deploy it made, not from what is running, so a later unrelated commit leaves the rolled-back service alone. The commit that fixes the problem changes the same files, so it is deployed as usual. Check `GET /health` (field `commit`) to see which commit the backend is really running.
 
 **Careful**: a rollback reverts the code, not the DB schema. If the deploy being reverted included a migration, the old code has to keep working against the new schema, or you have to migrate backwards by hand with `alembic downgrade` against Neon. To minimize this risk, keep writing additive migrations when possible (add nullable columns instead of renaming/dropping in the same deploy).
 
