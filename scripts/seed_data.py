@@ -214,7 +214,9 @@ def main() -> None:
 
     print(f"Seeded {len(USERS)} users, {len(PAST_EVENTS)} past events, {len(FUTURE_EVENTS)} future events.")
     print(f"Seeded {len(POLLS)} date polls, each with voters already picked on some of the dates.")
-    print(f"All users share the password: {PASSWORD}")
+    # Not the value: it is a throwaway credential for local data, published in the README, and a script that
+    # prints a password invites the next one that prints a real one.
+    print("All users share the development password set as PASSWORD in this file (and listed in the README).")
     print("Log in as demo@example.com to see a mix of owned and joined events, plus a pending poll.")
 
 
