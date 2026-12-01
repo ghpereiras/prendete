@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -28,4 +30,6 @@ app.include_router(ai.router)
 # reads as a failed check.
 @app.api_route("/health", methods=["GET", "HEAD"])
 def health():
-    return {"status": "ok"}
+    # The commit this service was built from (Render sets RENDER_GIT_COMMIT; it is null locally). The deploy
+    # workflow reads it to know that the commit it just deployed is the one answering. Public, like the repo.
+    return {"status": "ok", "commit": os.environ.get("RENDER_GIT_COMMIT")}
