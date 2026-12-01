@@ -11,6 +11,7 @@ import DateTimeField from "../components/DateTimeField";
 import EventLocation from "../components/EventLocation";
 import LocationSearch from "../components/LocationSearch";
 import { usePageTitle } from "../context/usePageTitle";
+import { useNow } from "../hooks/useNow";
 import { toDatetimeLocalValue } from "../utils/date";
 
 interface FromPoll {
@@ -34,6 +35,19 @@ interface FieldErrors {
   registrationDeadlineHours?: string;
 }
 
+// The form's starting values from a draft of the "Create with AI" screen, which hands it over in the router state.
+function fieldsFromDraft(draft: PlanDraft) {
+  return {
+    title: draft.title,
+    description: draft.description ?? "",
+    location: draft.location ?? "",
+    startsAt: draft.dates[0] ? toDatetimeLocalValue(new Date(draft.dates[0])) : "",
+    durationHours: String(draft.duration_minutes / 60),
+    limitAttendees: draft.max_attendees !== null,
+    maxAttendees: draft.max_attendees !== null ? String(draft.max_attendees) : "10",
+  };
+}
+
 export default function CreateEvent() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -42,22 +56,25 @@ export default function CreateEvent() {
   const isEditing = Boolean(eventId);
   const routerState = routerLocation.state as ({ fromPoll?: FromPoll } & AiDraftState) | null;
   const fromPoll = routerState?.fromPoll ?? null;
-  // A draft from the "Create with AI" screen (see CreateWithAi).
+  // A draft from the "Create with AI" screen (see CreateWithAi). The form starts from it, so it is read once, in
+  // the initial state, and never copied in afterwards: what the user edits must not be overwritten.
   const incomingDraft = routerState?.aiDraft ?? null;
-  const [title, setTitle] = useState(fromPoll?.title ?? "");
-  const [description, setDescription] = useState(fromPoll?.description ?? "");
-  const [location, setLocation] = useState(fromPoll?.location ?? "");
+  const fromDraft = incomingDraft && !isEditing ? fieldsFromDraft(incomingDraft) : null;
+  const now = useNow();
+  const [title, setTitle] = useState(fromDraft?.title ?? fromPoll?.title ?? "");
+  const [description, setDescription] = useState(fromDraft?.description ?? fromPoll?.description ?? "");
+  const [location, setLocation] = useState(fromDraft?.location ?? fromPoll?.location ?? "");
   const [locationDetails, setLocationDetails] = useState(fromPoll?.locationDetails ?? "");
   const [mapsLink, setMapsLink] = useState(fromPoll?.mapsLink ?? "");
   const [startsAt, setStartsAt] = useState(
-    fromPoll ? toDatetimeLocalValue(new Date(fromPoll.startsAt)) : "",
+    fromDraft?.startsAt ?? (fromPoll ? toDatetimeLocalValue(new Date(fromPoll.startsAt)) : ""),
   );
   const [durationHours, setDurationHours] = useState(
-    fromPoll ? String(fromPoll.durationMinutes / 60) : "3",
+    fromDraft?.durationHours ?? (fromPoll ? String(fromPoll.durationMinutes / 60) : "3"),
   );
   const [registrationDeadlineHours, setRegistrationDeadlineHours] = useState("");
-  const [limitAttendees, setLimitAttendees] = useState(false);
-  const [maxAttendees, setMaxAttendees] = useState("10");
+  const [limitAttendees, setLimitAttendees] = useState(fromDraft?.limitAttendees ?? false);
+  const [maxAttendees, setMaxAttendees] = useState(fromDraft?.maxAttendees ?? "10");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -66,30 +83,6 @@ export default function CreateEvent() {
   const [confirmingNotify, setConfirmingNotify] = useState(false);
 
   usePageTitle(t(isEditing ? "createEvent.editTitle" : "createEvent.title"));
-
-  function applyDraft(draft: PlanDraft) {
-    setTitle(draft.title);
-    setDescription(draft.description ?? "");
-    setLocation(draft.location ?? "");
-    setLocationDetails("");
-    setMapsLink("");
-    setStartsAt(draft.dates[0] ? toDatetimeLocalValue(new Date(draft.dates[0])) : "");
-    setDurationHours(String(draft.duration_minutes / 60));
-    setLimitAttendees(draft.max_attendees !== null);
-    if (draft.max_attendees !== null) {
-      setMaxAttendees(String(draft.max_attendees));
-    }
-    setFieldErrors({});
-    setSubmitError(null);
-  }
-
-  useEffect(() => {
-    if (incomingDraft && !isEditing) {
-      applyDraft(incomingDraft);
-    }
-    // Only on arrival: the draft in the router state must not overwrite what the user edits afterwards.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     if (!eventId) return;
@@ -290,7 +283,7 @@ export default function CreateEvent() {
           <DateTimeField
             value={startsAt}
             onChange={setStartsAt}
-            min={toDatetimeLocalValue(new Date())}
+            min={toDatetimeLocalValue(new Date(now))}
           />
           {fieldErrors.startsAt && <span className="field-error">{t(fieldErrors.startsAt)}</span>}
         </label>
