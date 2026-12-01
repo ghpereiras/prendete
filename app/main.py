@@ -32,4 +32,5 @@ app.include_router(ai.router)
 def health():
     # The commit this service was built from (Render sets RENDER_GIT_COMMIT; it is null locally). The deploy
     # workflow reads it to know that the commit it just deployed is the one answering. Public, like the repo.
+    # The static site reports the same field in /version.json (frontend/vite.config.ts).
     return {"status": "ok", "commit": os.environ.get("RENDER_GIT_COMMIT")}
