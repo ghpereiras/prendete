@@ -9,6 +9,7 @@ import EventLocation from "../components/EventLocation";
 import LocationSearch from "../components/LocationSearch";
 import { useAuth } from "../context/useAuth";
 import { usePageTitle } from "../context/usePageTitle";
+import { useNow } from "../hooks/useNow";
 import { toDatetimeLocalValue } from "../utils/date";
 
 interface FieldErrors {
@@ -21,22 +22,38 @@ function defaultDateOptions(): string[] {
   return ["", ""];
 }
 
+// The form's starting values from a draft of the "Create with AI" screen, which hands it over in the router state.
+function fieldsFromDraft(draft: PlanDraft) {
+  const options = draft.dates.map((d) => toDatetimeLocalValue(new Date(d)));
+  return {
+    title: draft.title,
+    description: draft.description ?? "",
+    location: draft.location ?? "",
+    durationHours: String(draft.duration_minutes / 60),
+    // A poll needs at least two rows on screen, even if the draft found fewer dates.
+    dateOptions: options.length >= 2 ? options : [...options, ...Array<string>(2 - options.length).fill("")],
+  };
+}
+
 export default function CreatePoll() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const { pollId } = useParams<{ pollId: string }>();
   const routerState = useLocation().state as AiDraftState | null;
-  // A draft from the "Create with AI" screen (see CreateWithAi).
-  const incomingDraft = routerState?.aiDraft ?? null;
   const isEditing = Boolean(pollId);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [location, setLocation] = useState("");
+  // A draft from the "Create with AI" screen (see CreateWithAi). The form starts from it, so it is read once, in
+  // the initial state, and never copied in afterwards: what the user edits must not be overwritten.
+  const incomingDraft = routerState?.aiDraft ?? null;
+  const fromDraft = incomingDraft && !isEditing ? fieldsFromDraft(incomingDraft) : null;
+  const now = useNow();
+  const [title, setTitle] = useState(fromDraft?.title ?? "");
+  const [description, setDescription] = useState(fromDraft?.description ?? "");
+  const [location, setLocation] = useState(fromDraft?.location ?? "");
   const [locationDetails, setLocationDetails] = useState("");
   const [mapsLink, setMapsLink] = useState("");
-  const [durationHours, setDurationHours] = useState("3");
-  const [dateOptions, setDateOptions] = useState<string[]>(defaultDateOptions());
+  const [durationHours, setDurationHours] = useState(fromDraft?.durationHours ?? "3");
+  const [dateOptions, setDateOptions] = useState<string[]>(fromDraft?.dateOptions ?? defaultDateOptions());
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -46,28 +63,6 @@ export default function CreatePoll() {
   const [confirmingNotify, setConfirmingNotify] = useState(false);
 
   usePageTitle(t(isEditing ? "createPoll.editTitle" : "createPoll.title"));
-
-  function applyDraft(draft: PlanDraft) {
-    setTitle(draft.title);
-    setDescription(draft.description ?? "");
-    setLocation(draft.location ?? "");
-    setLocationDetails("");
-    setMapsLink("");
-    setDurationHours(String(draft.duration_minutes / 60));
-    const options = draft.dates.map((d) => toDatetimeLocalValue(new Date(d)));
-    // A poll needs at least two rows on screen, even if the draft found fewer dates.
-    setDateOptions(options.length >= 2 ? options : [...options, ...Array<string>(2 - options.length).fill("")]);
-    setFieldErrors({});
-    setSubmitError(null);
-  }
-
-  useEffect(() => {
-    if (incomingDraft && !isEditing) {
-      applyDraft(incomingDraft);
-    }
-    // Only on arrival: the draft in the router state must not overwrite what the user edits afterwards.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     if (!pollId) return;
@@ -250,7 +245,7 @@ export default function CreatePoll() {
               <DateTimeField
                 value={value}
                 onChange={(v) => setDateOption(index, v)}
-                min={toDatetimeLocalValue(new Date())}
+                min={toDatetimeLocalValue(new Date(now))}
               />
               {dateOptions.length > 2 && (
                 <button type="button" onClick={() => removeDateOption(index)}>
