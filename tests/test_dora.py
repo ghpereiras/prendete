@@ -354,3 +354,72 @@ def test_the_report_renders_when_there_is_nothing_yet():
     assert "No deployment in this period." in text
     assert "n/a" in text
     json.dumps(dora.to_jsonable(_report([], [], {})))
+
+
+# --- the page ------------------------------------------------------------------------------------------------------
+
+
+def _page(deployments=None, prs=None, commit_times=None):
+    if deployments is None:
+        deployments = [deployment("first", 20, run_id=7), deployment("m1", 40, services=("backend", "frontend"))]
+    if prs is None:
+        prs = [pr(1, "m1", merged=30, first_commit=5, files=["app/a.py"], title="Add the thing")]
+    return dora.render_html(_report(deployments, prs, COMMIT_TIMES if commit_times is None else commit_times))
+
+
+def test_the_page_shows_the_four_metrics_and_links_to_the_evidence():
+    page = _page()
+
+    for label in ("Deployment frequency", "Lead time for changes", "Change failure rate", "Failed deployment recovery"):
+        assert label in page
+    assert "https://github.com/o/r/pull/1" in page  # the pull request
+    assert "https://github.com/o/r/commit/first" in page  # a deployed commit
+    assert "https://github.com/o/r/actions/runs/7" in page  # the run that deployed it
+    assert "Latest deployments" in page
+
+
+def test_the_page_escapes_what_comes_from_pull_requests():
+    page = _page(prs=[pr(1, "m1", merged=30, first_commit=5, title='<script>alert("x")</script>', author="<b>x</b>")])
+
+    assert "<script" not in page
+    assert "&lt;script&gt;" in page
+    assert "<b>x</b>" not in page
+
+
+def test_the_page_is_self_contained():
+    # No script, nothing fetched from another site, and every link goes to GitHub, the app or an anchor.
+    page = _page()
+
+    assert "<script" not in page.lower()
+    assert "<link" not in page.lower() and "src=" not in page.lower() and "@import" not in page
+    for href in re.findall(r'href="([^"]*)"', page):
+        assert href.startswith(("https://github.com/o/r", "https://prendete.ar")), href
+
+
+def test_the_page_renders_before_there_is_anything_to_show():
+    page = _page(deployments=[], prs=[], commit_times={})
+
+    assert "No deployment recorded yet." in page
+    assert "No pull request that reaches production" in page
+    assert "Latest deployments" not in page
+
+
+def test_the_bars_stay_inside_their_track():
+    page = _page()
+
+    widths = [float(w) for w in re.findall(r'class="fill" style="width:([0-9.]+)%"', page)]
+    # The lead time bar is the longest one; the CI bars have no runs in this report, so they are empty.
+    assert max(widths) == 100
+    assert all(0 <= w <= 100 for w in widths)
+
+
+def test_daily_counts_run_from_the_first_deployment_to_today_and_cover_at_least_two_weeks():
+    now = at(60 * 24 * 10 + 30)  # ten days after T0
+    deployments = [deployment("a", 5), deployment("b", 60 * 24 * 10, services=("frontend",))]
+
+    days = dora.daily_counts(deployments, now)
+
+    assert len(days) == 14
+    assert days[-1][0] == now.date()
+    assert (days[-1][1], days[-1][2]) == (0, 1)
+    assert dora.daily_counts([], now) == []

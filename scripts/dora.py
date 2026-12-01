@@ -14,6 +14,7 @@ therefore starts with the first of those runs: before the workflow Render deploy
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import math
 import os
@@ -400,6 +401,231 @@ def render_markdown(report: dict[str, Any]) -> str:
     return "\n".join(out)
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# The page (GitHub Pages): one self-contained HTML file, no script and nothing loaded from elsewhere
+
+PAGE_CSS = """
+:root{--bg:#fbfaf7;--fg:#1d2430;--muted:#5d6675;--card:#fff;--line:#e3e0d8;--accent:#2f6f5e;--b:#2f6f5e;--f:#c27a2c;--bar:#dfe9e5}
+@media (prefers-color-scheme:dark){:root{--bg:#14181f;--fg:#e8eaee;--muted:#9aa3b2;--card:#1c222c;--line:#2d3542;--accent:#6fc2a8;--b:#6fc2a8;--f:#e0a15a;--bar:#27382f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:880px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:1.7rem;margin:0 0 4px}h2{font-size:1.15rem;margin:36px 0 12px}
+.sub{color:var(--muted);margin:0 0 4px}
+a{color:var(--accent)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h3{margin:0;font-size:.85rem;font-weight:600;color:var(--muted)}
+.big{font-size:1.9rem;font-weight:700;line-height:1.2;margin:6px 0 2px}
+.card p{margin:0;color:var(--muted);font-size:.85rem}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.days{display:flex;align-items:flex-end;gap:3px;height:120px}
+.day{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end}
+.seg-b{background:var(--b)}.seg-f{background:var(--f)}
+.axis{display:flex;justify-content:space-between;color:var(--muted);font-size:.78rem;margin-top:6px}
+.legend{color:var(--muted);font-size:.82rem;margin-top:8px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:baseline}
+.row{display:grid;grid-template-columns:minmax(90px,30%) 1fr auto;gap:10px;align-items:center;margin:6px 0;font-size:.9rem}
+.track{background:var(--bar);border-radius:4px;height:14px}.fill{background:var(--accent);height:14px;border-radius:4px;min-width:3px}
+.val{font-variant-numeric:tabular-nums;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600}
+code{font:.85em ui-monospace,SFMono-Regular,Menlo,monospace}
+.scroll{overflow-x:auto}
+ul.notes{padding-left:20px;margin:8px 0}ul.notes li{margin:6px 0}
+footer{margin-top:40px;color:var(--muted);font-size:.85rem}
+"""
+
+
+def _e(value: Any) -> str:
+    return html.escape(str(value), quote=True)
+
+
+def daily_counts(deployments: list[Deployment], now: datetime, min_days: int = 14) -> list[tuple[Any, int, int]]:
+    """(day, backend deployments, frontend deployments) for each day from the first deployment (or the last
+    `min_days`, if that is longer ago) up to today."""
+    made = [d for d in deployments if d.services]
+    if not made:
+        return []
+    last = now.astimezone(timezone.utc).date()
+    start = min(min(d.finished_at.astimezone(timezone.utc).date() for d in made), last - timedelta(days=min_days - 1))
+    days, day = [], start
+    while day <= last:
+        on_day = [d for d in made if d.finished_at.astimezone(timezone.utc).date() == day]
+        days.append((day, sum("backend" in d.services for d in on_day), sum("frontend" in d.services for d in on_day)))
+        day += timedelta(days=1)
+    return days
+
+
+def _card(label: str, big: str, small: str) -> str:
+    return f'<div class="card"><h3>{_e(label)}</h3><div class="big">{_e(big)}</div><p>{_e(small)}</p></div>'
+
+
+def _bar_row(label_html: str, value: float | None, top: float, text: str) -> str:
+    width = 0 if not value or not top else max(1.0, min(100.0, value / top * 100))
+    return (
+        f'<div class="row"><div>{label_html}</div>'
+        f'<div class="track" aria-hidden="true"><div class="fill" style="width:{width:.1f}%"></div></div>'
+        f'<div class="val">{_e(text)}</div></div>'
+    )
+
+
+def render_html(report: dict[str, Any]) -> str:
+    repo = report["repo"]
+    base = f"https://github.com/{repo}"
+    freq, lead, cfr = report["deployment_frequency"], report["lead_time"], report["change_failure_rate"]
+    rec, ci = report["recovery_time"], report["ci"]
+    days = report["window_days"]
+
+    cards = "".join(
+        [
+            _card(
+                "Deployment frequency",
+                f"{freq['per_week']} / week" if freq["count"] else "n/a",
+                f"{freq['count']} deployments in {days} days (backend {freq['by_service']['backend']}, "
+                f"frontend {freq['by_service']['frontend']})",
+            ),
+            _card(
+                "Lead time for changes",
+                fmt_duration(lead["median_s"]),
+                f"median of {lead['count']} pull requests; p90 {fmt_duration(lead['p90_s'])}; "
+                f"without bots {fmt_duration(lead['median_without_bots_s'])}",
+            ),
+            _card(
+                "Change failure rate",
+                fmt_pct(cfr["rate"]),
+                f"{cfr['failed_deploys']} failed deploys and {len(cfr['reverts'])} reverts out of {cfr['deployments']}",
+            ),
+            _card(
+                "Failed deployment recovery",
+                fmt_duration(rec["median_s"]),
+                f"median; {rec['failures']} failures, {rec['open']} still open",
+            ),
+        ]
+    )
+
+    counts = daily_counts(report["deployments"], report["generated_at"])
+    if counts:
+        top = max(b + f for _, b, f in counts) or 1
+        columns = "".join(
+            f'<div class="day" title="{_e(day.isoformat())}: backend {b}, frontend {f}">'
+            f'<div class="seg-f" style="height:{f / top * 100:.1f}%"></div>'
+            f'<div class="seg-b" style="height:{b / top * 100:.1f}%"></div></div>'
+            for day, b, f in counts
+        )
+        chart = (
+            f'<div class="panel"><div class="days" aria-hidden="true">{columns}</div>'
+            f'<div class="axis"><span>{_e(counts[0][0].isoformat())}</span><span>{_e(counts[-1][0].isoformat())}</span></div>'
+            f'<div class="legend"><span class="sw" style="background:var(--b)"></span>backend'
+            f'<span class="sw" style="background:var(--f)"></span>frontend '
+            f"(one deployment can count for both). Day by day, UTC.</div></div>"
+        )
+    else:
+        chart = '<div class="panel">No deployment recorded yet.</div>'
+
+    lead_rows = list(reversed(lead["rows"]))
+    lead_top = max((r["lead_time_s"] or 0 for r in lead_rows), default=0)
+    lead_bars = "".join(
+        _bar_row(
+            f'<a href="{_e(base)}/pull/{int(r["number"])}">#{int(r["number"])}</a> {_e(", ".join(r["sides"]))}',
+            r["lead_time_s"],
+            lead_top,
+            fmt_duration(r["lead_time_s"]) if r["lead_time_s"] is not None else "not deployed yet",
+        )
+        for r in lead_rows
+    )
+    lead_panel = (
+        f'<div class="panel">{lead_bars}</div>'
+        if lead_rows
+        else '<div class="panel">No pull request that reaches production was merged in this period.</div>'
+    )
+    lead_table = ""
+    if lead_rows:
+        lead_table = (
+            '<div class="scroll"><table><thead><tr><th>Pull request</th><th>Author</th><th>First commit</th>'
+            "<th>In production</th></tr></thead><tbody>"
+            + "".join(
+                f'<tr><td><a href="{_e(base)}/pull/{int(r["number"])}">#{int(r["number"])}</a> {_e(r["title"])}</td>'
+                f"<td>{_e(r['author'])}</td><td>{_e(fmt_time(r['first_commit_at']))}</td>"
+                f"<td>{_e(fmt_time(r['deployed_at']))}</td></tr>"
+                for r in lead_rows
+            )
+            + "</tbody></table></div>"
+        )
+
+    ci_top = max((ci[e]["median_s"] or 0 for e in ci), default=0)
+    ci_bars = "".join(
+        _bar_row(label, ci[event]["median_s"], ci_top, f"{fmt_duration(ci[event]['median_s'])} ({ci[event]['count']} runs)")
+        for event, label in (("pull_request", "Pull request"), ("push", "Push to <code>main</code>"))
+    )
+
+    deploy_rows = "".join(
+        f"<tr><td>{_e(fmt_time(d.finished_at))}</td>"
+        f'<td><a href="{_e(base)}/commit/{_e(d.sha)}"><code>{_e(d.sha[:7])}</code></a></td>'
+        f"<td>{_e(', '.join(sorted(d.services)) or '—')}</td><td>{_e(d.trigger)}</td>"
+        f'<td><a href="{_e(base)}/actions/runs/{int(d.run_id)}">run</a></td></tr>'
+        for d in reversed(report["deployments"][-15:])
+    )
+    deploy_table = (
+        '<div class="scroll"><table><thead><tr><th>Finished</th><th>Commit</th><th>Deployed</th><th>Trigger</th>'
+        f"<th></th></tr></thead><tbody>{deploy_rows}</tbody></table></div>"
+        if deploy_rows
+        else ""
+    )
+
+    deploy_section = f"<h2>Latest deployments</h2>\n{deploy_table}" if deploy_table else ""
+
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prendete: delivery metrics</title>
+<meta name="description" content="DORA delivery metrics of Prendete, computed from GitHub's own records.">
+<style>{PAGE_CSS}</style>
+</head>
+<body>
+<main>
+<h1>Prendete: delivery metrics</h1>
+<p class="sub">The four DORA metrics of <a href="{_e(base)}">{_e(repo)}</a>, computed from the runs and pull requests GitHub keeps. Last {days} days, up to {_e(fmt_time(report["generated_at"]))}.</p>
+<p class="sub">The app: <a href="https://prendete.ar">prendete.ar</a>. This page is rebuilt after every deploy and every Monday.</p>
+
+<section class="cards" aria-label="Metrics">{cards}</section>
+
+<h2>Deployments per day</h2>
+{chart}
+
+{deploy_section}
+
+<h2>Lead time, by pull request</h2>
+<p class="sub">From the first commit until every service the change touches is running it.</p>
+{lead_panel}
+{lead_table}
+
+<h2>Context: how long the CI takes</h2>
+<p class="sub">Median of the runs that passed. It is most of the lead time.</p>
+<div class="panel">{ci_bars}</div>
+
+<h2>How to read these numbers</h2>
+<ul class="notes">
+<li><b>Deployment frequency</b>: runs of the deploy workflow in which a service was deployed. A manual recovery run counts.</li>
+<li><b>Lead time for changes</b>: only pull requests that change something a service runs from. Documentation-only ones never reach production and are left out.</li>
+<li><b>Change failure rate</b>: failed deploys plus merged pull requests titled "Revert", over the deployments tried.</li>
+<li><b>Recovery time</b>: from a failed deploy until a later deployment of the same service succeeds.</li>
+<li><b>History starts with the deploy workflow.</b> Before it Render deployed by itself and left no record.</li>
+<li><b>A rollback done in Render's page leaves no trace in GitHub</b>, so the two stability metrics only see failed deploys and reverts.</li>
+<li><b>It is a small project with few deployments</b>: these figures are a record that the process is measured, not a trend, and DORA's performance bands do not apply to them.</li>
+</ul>
+<p>The script is <a href="{_e(base)}/blob/main/scripts/dora.py">scripts/dora.py</a> (with tests); the definitions are in <a href="{_e(base)}/blob/main/DEPLOY.md">DEPLOY.md</a>.</p>
+
+<footer>Generated {_e(fmt_time(report["generated_at"]))} by the DORA metrics workflow.</footer>
+</main>
+</body>
+</html>
+"""
+
+
 def to_jsonable(value: Any) -> Any:
     if isinstance(value, datetime):
         return value.isoformat()
@@ -515,6 +741,7 @@ def main() -> None:
     parser.add_argument("--days", type=int, default=30)
     parser.add_argument("--markdown", help="write the report as Markdown to this file (default: stdout)")
     parser.add_argument("--json", help="write the data as JSON to this file")
+    parser.add_argument("--html", help="write the report as a self-contained web page to this file")
     args = parser.parse_args()
 
     now = datetime.now(timezone.utc)
@@ -540,6 +767,10 @@ def main() -> None:
             f.write(markdown)
     else:
         print(markdown)
+    if args.html:
+        os.makedirs(os.path.dirname(args.html) or ".", exist_ok=True)
+        with open(args.html, "w") as f:
+            f.write(render_html(report))
     if args.json:
         with open(args.json, "w") as f:
             json.dump(to_jsonable(report), f, indent=2)
