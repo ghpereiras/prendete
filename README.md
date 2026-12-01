@@ -33,7 +33,7 @@ Plan things with friends without the back-and-forth: create an event, share a li
 | Integrations | Web Push (VAPID), Brevo (transactional email), Google Maps |
 | Infrastructure | Render (API and static site), Neon (Postgres), Cloudflare (DNS) |
 | Quality | pytest (790+ tests against a real Postgres database), Vitest on the frontend flows (50+ tests), an eval set for the AI feature, ruff and oxlint with no warnings allowed, TypeScript type checking, a migrations check |
-| CI/CD | GitHub Actions: lint, tests, migrations and frontend build for the side each pull request touches (everything on `main`); `main` accepts only pull requests with those checks green; Render is deployed from a workflow, only after the CI passes; Dependabot, CodeQL and a weekly dependency audit |
+| CI/CD | GitHub Actions: lint, tests, migrations and frontend build for the side each pull request touches (everything on `main`); `main` accepts only pull requests with those checks green; Render is deployed from a workflow, only after the CI passes; Dependabot, CodeQL, a weekly dependency audit and a DORA metrics report (deployment frequency, lead time, change failure rate, recovery time) |
 
 ## Technical decisions worth a look
 

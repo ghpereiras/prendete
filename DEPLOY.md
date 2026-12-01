@@ -161,6 +161,7 @@ These are not required checks: they report, and a person decides.
 | `codeql.yml` | pull requests, `main`, weekly | CodeQL for Python, TypeScript and the workflows themselves; findings appear under Security, Code scanning |
 | `dependency-audit.yml` | pull requests that touch a manifest, weekly, by hand | `pip-audit` on the installed Python packages and `npm audit --audit-level=high` |
 | `dependabot.yml` | Mondays | one pull request per ecosystem (pip, npm, GitHub Actions), minor and patch bumps grouped, a release must be a week old |
+| `dora.yml` | Mondays, after every `Deploy` run, by hand | the delivery metrics (see "DORA metrics"), as tables in the run's summary and a JSON artifact |
 
 Dependabot's pull requests go through the same rule as yours: they wait for the four checks and are merged by hand. Secret scanning and push protection are enabled in the repository settings.
 
@@ -196,6 +197,28 @@ Baseline before CI existed (measured 2026-11-30): no automated check on pull req
 | Render deploy, backend (last 8: install + migrations + start) | median 1 min 26 s, range 1:15 to 1:52 |
 | Render deploy, static site (last 9) | median 18 s, range 13 to 22 s |
 | Commit to production | the deploy time above, with no test gate |
+
+### DORA metrics
+
+`dora.yml` runs `scripts/dora.py`, which asks GitHub for what it already knows (the runs of the deploy and CI workflows, the merged pull requests and their commits) and computes the delivery metrics. **To see them**: Actions, "DORA metrics", the latest run, "Summary". The same data is kept as the `dora-metrics` artifact (JSON, 90 days). It runs every Monday, after every `Deploy` run, and by hand with the number of days to look back. Locally, with the `gh` CLI signed in: `python scripts/dora.py --days 30`.
+
+| Metric | How it is computed here |
+| --- | --- |
+| Deployment frequency | Runs of the deploy workflow in which a service was deployed, per week and by service. A manual recovery run counts, as it is a deployment |
+| Lead time for changes | From the first commit of a pull request until every service it touches runs a commit that contains it. Only pull requests that change something a service runs from count (the same path lists as the deploy; a documentation-only one never reaches production). Median and p90, and the median without bot pull requests, which wait for a person to merge them |
+| Change failure rate | (Failed deploys + merged pull requests titled `Revert ...`) over the deployments tried |
+| Failed deployment recovery time | From a failed deploy until a later deployment of the same service succeeds |
+
+Next to them, the CI duration on pull requests and on `main`, because it is most of the lead time.
+
+What it cannot see, so that the numbers are read with care:
+
+- **History starts with the first run of the deploy workflow.** Before it Render deployed by itself and left no record. Changes merged earlier are not given a lead time.
+- **A rollback done in Render's page leaves no trace in GitHub**, so it is neither a failure nor a recovery here. The two stability metrics only see failed deploys and reverts. Recording incidents (a GitHub issue per bad deploy, opened and closed) would fix it; it is not built.
+- **Few deployments**: with a handful the figures are a record that the process is measured, not a trend, and the performance bands DORA publishes do not apply to them.
+- A deployment "contains" a change when its commit is not older than the merge commit; the dates come from the commits API.
+
+The script has tests (`tests/test_dora.py`) and keeps its path lists equal to the deploy workflow's through one of them.
 
 ## Database backups
 
