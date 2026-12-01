@@ -16,14 +16,16 @@ export default function GoogleCallback() {
     if (started.current) return;
     started.current = true;
 
-    const result = readGoogleCallback(window.location.hash);
-    if (!result) {
-      setFailed(true);
-      return;
+    // One path that either finishes the sign-in or throws, so the failure state is set from a single place
+    // (the catch) and never synchronously inside the effect. A pending sign-in that cannot be read now counts
+    // as a failure too, instead of crashing the page.
+    async function finishSignIn() {
+      const result = readGoogleCallback(window.location.hash);
+      if (!result) throw new Error("This browser has no matching Google sign-in in progress");
+      await loginWithGoogle(result.idToken, result.nonce);
+      navigate(result.returnTo, { replace: true });
     }
-    loginWithGoogle(result.idToken, result.nonce)
-      .then(() => navigate(result.returnTo, { replace: true }))
-      .catch(() => setFailed(true));
+    finishSignIn().catch(() => setFailed(true));
   }, [loginWithGoogle, navigate]);
 
   if (failed) {

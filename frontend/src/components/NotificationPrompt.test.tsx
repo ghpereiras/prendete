@@ -72,6 +72,31 @@ describe("NotificationPrompt", () => {
     });
   });
 
+  describe("when the account on the page changes", () => {
+    it("hides the question when a demo account takes over the page", async () => {
+      const { rerender } = render(<NotificationPrompt />);
+      await screen.findByText(askText());
+
+      auth.user = makeUser({ id: 8, is_guest: true });
+      rerender(<NotificationPrompt />);
+
+      expect(screen.queryByText(askText())).toBeNull();
+    });
+
+    it("asks the next account again, even after the previous one said 'not now'", async () => {
+      const { rerender } = render(<NotificationPrompt />);
+      await screen.findByText(askText());
+      fireEvent.click(screen.getByText(i18n.t("notificationPrompt.decline")));
+      expect(screen.queryByText(askText())).toBeNull();
+
+      auth.user = makeUser({ id: 8 });
+      rerender(<NotificationPrompt />);
+
+      expect(await screen.findByText(askText())).toBeTruthy();
+      expect(localStorage.getItem(DISMISSED(8))).toBeNull();
+    });
+  });
+
   describe("when it stays hidden", () => {
     it("shows nothing without a user", async () => {
       auth.user = null;

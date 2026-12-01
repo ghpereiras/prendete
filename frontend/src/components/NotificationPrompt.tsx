@@ -11,26 +11,33 @@ type PromptState = "hidden" | "ios-install" | "ask";
 export default function NotificationPrompt() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const [state, setState] = useState<PromptState>("hidden");
+  // Which account the push question is for (set once the browser says it has no subscription for it) and which
+  // account's prompt was closed during this session. They hold user ids, not booleans, so a different account
+  // logging in on the same page starts clean.
+  const [askedFor, setAskedFor] = useState<number | null>(null);
+  const [closedFor, setClosedFor] = useState<number | null>(null);
   const [enabling, setEnabling] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    // Demo accounts get no notifications: nothing real would ever be sent to them.
-    if (!user || user.is_guest) return;
-    // Scoped per user id: a device's browser is often shared between app
-    // accounts, and one user's dismissal (or subscription) shouldn't hide
-    // the prompt for another user who never actually enabled push.
-    if (localStorage.getItem(DISMISSED_KEY_PREFIX + user.id)) return;
+  // Demo accounts get no notifications: nothing real would ever be sent to them.
+  const userId = user && !user.is_guest ? user.id : null;
+  // Scoped per user id: a device's browser is often shared between app
+  // accounts, and one user's dismissal (or subscription) shouldn't hide
+  // the prompt for another user who never actually enabled push.
+  const dismissed = userId !== null && !!localStorage.getItem(DISMISSED_KEY_PREFIX + userId);
 
-    // iOS Safari only exposes PushManager to an installed (standalone) home
-    // screen app — isPushSupported() is correctly false in a regular tab, but
-    // that's exactly the case where we need to show the install instructions,
-    // so this has to be checked before (not after) the support check below.
-    if (isIos() && !isStandalone()) {
-      setState("ios-install");
-      return;
-    }
+  // iOS Safari only exposes PushManager to an installed (standalone) home
+  // screen app — isPushSupported() is correctly false in a regular tab, but
+  // that's exactly the case where we need to show the install instructions,
+  // so this has to be decided before (not after) the support check below.
+  // It needs no request, so it is worked out while rendering and not in the effect.
+  const needsIosInstall = userId !== null && !dismissed && isIos() && !isStandalone();
+
+  useEffect(() => {
+    if (!user || user.is_guest) return;
+    if (localStorage.getItem(DISMISSED_KEY_PREFIX + user.id)) return;
+    // The iOS instructions are derived above, so there is nothing to ask here.
+    if (isIos() && !isStandalone()) return;
 
     if (!isPushSupported()) return;
     if (Notification.permission === "denied") return;
@@ -38,16 +45,25 @@ export default function NotificationPrompt() {
     let cancelled = false;
     getMyPushSubscription().then((subscription) => {
       if (cancelled || subscription) return;
-      setState("ask");
+      setAskedFor(user.id);
     });
     return () => {
       cancelled = true;
     };
   }, [user]);
 
+  const state: PromptState =
+    userId === null || closedFor === userId
+      ? "hidden"
+      : needsIosInstall
+        ? "ios-install"
+        : askedFor === userId
+          ? "ask"
+          : "hidden";
+
   function dismiss(persist: boolean) {
     if (persist && user) localStorage.setItem(DISMISSED_KEY_PREFIX + user.id, "1");
-    setState("hidden");
+    setClosedFor(userId);
   }
 
   async function handleEnable() {
@@ -55,7 +71,7 @@ export default function NotificationPrompt() {
     setEnabling(true);
     try {
       await subscribeToPush();
-      setState("hidden");
+      setClosedFor(userId);
     } catch {
       setError("notificationPrompt.error");
     } finally {

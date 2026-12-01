@@ -22,7 +22,9 @@ function syncLanguage(user: User) {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Loading only while a saved token is being checked. With none there is nothing to wait for, and starting
+  // at `true` would need a setState inside the effect to undo it (react/set-state-in-effect).
+  const [loading, setLoading] = useState(() => localStorage.getItem("access_token") !== null);
 
   function applyUser(loadedUser: User) {
     syncLanguage(loadedUser);
@@ -31,11 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
-    const token = localStorage.getItem("access_token");
-    if (!token) {
-      setLoading(false);
-      return;
-    }
+    if (!localStorage.getItem("access_token")) return;
     getCurrentUser()
       .then(applyUser)
       .catch(() => localStorage.removeItem("access_token"))

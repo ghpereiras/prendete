@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { verifyEmail } from "../api/auth";
 import i18n from "../i18n";
@@ -50,6 +50,36 @@ describe("VerifyEmail", () => {
 
     expect(await screen.findByText(i18n.t("verifyEmail.error"))).toBeTruthy();
     expect(screen.queryByText(i18n.t("verifyEmail.success"))).toBeNull();
+  });
+
+  it("does not show the answer for one link as the answer for another link", async () => {
+    vi.mocked(verifyEmail).mockResolvedValueOnce(undefined).mockReturnValueOnce(new Promise(() => {}));
+    function GoToOtherLink() {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate("/verify-email/second")}>other link</button>;
+    }
+    render(
+      <MemoryRouter initialEntries={["/verify-email/first"]}>
+        <Routes>
+          <Route
+            path="/verify-email/:token"
+            element={
+              <>
+                <VerifyEmail />
+                <GoToOtherLink />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(i18n.t("verifyEmail.success"))).toBeTruthy();
+
+    fireEvent.click(screen.getByText("other link"));
+
+    expect(screen.getByText(i18n.t("verifyEmail.verifying"))).toBeTruthy();
+    expect(screen.queryByText(i18n.t("verifyEmail.success"))).toBeNull();
+    expect(verifyEmail).toHaveBeenLastCalledWith("second");
   });
 
   it("shows an error without calling the API when there is no token in the URL", async () => {
