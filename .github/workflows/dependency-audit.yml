@@ -1,0 +1,64 @@
+name: Dependency audit
+
+# Asks the advisory databases whether anything INSTALLED is known to be vulnerable, indirect packages included
+# (Dependabot only sees what the manifests list). Not a required check: a new advisory can appear at any time,
+# for a package this pull request never touched, and that should not stop an unrelated merge.
+on:
+  pull_request:
+    paths:
+      - requirements.txt
+      - frontend/package.json
+      - frontend/package-lock.json
+      - .github/workflows/dependency-audit.yml
+  schedule:
+    - cron: "43 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  python:
+    name: Python audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+      # The tool lives in its own virtualenv so it audits the app's packages and not its own.
+      - name: pip-audit
+        run: |
+          python -m venv "$RUNNER_TEMP/audit-tool"
+          "$RUNNER_TEMP/audit-tool/bin/pip" install --quiet pip-audit==2.10.1
+          "$RUNNER_TEMP/audit-tool/bin/pip-audit" --path "$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+
+  frontend:
+    name: Frontend audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          check-latest: true
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      # High and critical only: a moderate advisory in a build-time tool is worth reading, not a red run.
+      - run: npm audit --audit-level=high

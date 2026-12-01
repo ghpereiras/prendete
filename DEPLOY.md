@@ -124,6 +124,40 @@ Things worth knowing:
 - **Moving to a new Node LTS** is a one-line change in `.node-version` (a new even-numbered major becomes LTS every October): open a pull request, wait for the CI, and check the Render build log after the merge. Rolling back is Render's usual "Rollback" button.
 - **Reproducing a run locally** from a clean checkout (no `.env`): export the five variables above, then run the commands in the table.
 
+### Rules for `main`
+
+Nothing reaches `main` except through a pull request. The rule is versioned in `.github/rulesets/main.json` (GitHub: Settings, Rules, Rulesets, `main`):
+
+| Rule | Why |
+| --- | --- |
+| Pull request required, 0 approvals | one maintainer: the gate is the CI, not a reviewer; nobody pushes straight to `main`, administrators included |
+| The four CI jobs must pass (`Python lint`, `Backend tests`, `Migrations`, `Frontend`) | pinned to the GitHub Actions app, so no other source can satisfy them. The names must match the `name:` of each job in `ci.yml` |
+| Branch up to date with `main` before merging | the CI result is for the code that will actually land. The "Update branch" button, or `git merge origin/main`, brings it up to date and re-runs the CI |
+| Merge commit or squash; no rebase | merge commits keep the branch's commits and their hashes, so a branch stacked on another needs no `git rebase --onto` after the first one lands. Squash stays available for noisy branches. A "linear history" rule is deliberately not enabled: it forbids merge commits |
+| No bypass actors, no deleting `main`, no force push | there is no way around the rule from the repository. For a real emergency, set the ruleset to "Disabled" in Settings (it stays in the audit log) and enable it again afterwards |
+
+The CI must keep running its four jobs on every pull request: a `paths:` filter in `ci.yml` would leave a pull request waiting forever for a check that never starts. A path filter belongs to the deploy, not to the CI.
+
+To recreate the rule (a new repository, or after someone deleted it), use the JSON file with the API, or import it in Settings, Rules, Rulesets, "New ruleset", "Import a ruleset":
+
+```bash
+gh api -X POST repos/ghpereiras/prendete/rulesets --input .github/rulesets/main.json
+```
+
+If the rule is edited in the UI, update the file in the same pull request so they do not drift apart.
+
+### Other workflows
+
+These are not required checks: they report, and a person decides.
+
+| Workflow | When | What |
+| --- | --- | --- |
+| `codeql.yml` | pull requests, `main`, weekly | CodeQL for Python, TypeScript and the workflows themselves; findings appear under Security, Code scanning |
+| `dependency-audit.yml` | pull requests that touch a manifest, weekly, by hand | `pip-audit` on the installed Python packages and `npm audit --audit-level=high` |
+| `dependabot.yml` | Mondays | one pull request per ecosystem (pip, npm, GitHub Actions), minor and patch bumps grouped, a release must be a week old |
+
+Dependabot's pull requests go through the same rule as yours: they wait for the four checks and are merged by hand. Secret scanning and push protection are enabled in the repository settings.
+
 Baseline before CI existed (measured 2026-11-30): no automated check on pull requests, and every push to `main` deployed straight to production, docs-only commits included.
 
 | Measure | Before |
@@ -157,7 +191,7 @@ On both Render and Neon, moving from free to a paid plan is a matter of changing
 
 ## Keeping dependencies patched
 
-GitHub's Dependabot reads `requirements.txt` and `frontend/package-lock.json` and opens alerts on the repository. It only sees what the manifests list, so two checks are worth running by hand now and then:
+GitHub's Dependabot reads `requirements.txt`, `frontend/package-lock.json` and the workflows: it opens alerts on the repository and, through `.github/dependabot.yml`, a weekly pull request per ecosystem (see "Other workflows" above). It only sees what the manifests list, so the `dependency-audit.yml` workflow also audits the installed packages every week, indirect ones included. The same two checks can be run by hand:
 
 ```bash
 pip-audit --path .venv/lib/python3.14/site-packages   # every installed Python package, indirect ones included
