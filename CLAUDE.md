@@ -5,7 +5,7 @@ Guide for working in this repo. For end-user features and setup see [README.md](
 ## Stack
 
 - Backend: FastAPI + SQLAlchemy 2.0 + Alembic + PostgreSQL, at the repo root (`app/`). Venv in `.venv/` (`source .venv/bin/activate`).
-- Frontend: React 19 + Vite + TypeScript in `frontend/`, react-router-dom v6, react-i18next (es/en, default es). Node's version lives in `.node-version` at the repo root, one file for the CI, Render and local machines (see "CI/CD" in DEPLOY.md); don't hard-code a Node version anywhere else.
+- Frontend: React 19 + Vite + TypeScript in `frontend/`, react-router-dom v7, react-i18next (es/en, default es). Node's version lives in `.node-version` at the repo root, one file for the CI, Render and local machines (see "CI/CD" in DEPLOY.md); don't hard-code a Node version anywhere else.
 - Auth: JWT (PyJWT) + bcrypt.
 
 ## Commands

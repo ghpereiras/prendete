@@ -33,7 +33,7 @@ Plan things with friends without the back-and-forth: create an event, share a li
 | Integrations | Web Push (VAPID), Brevo (transactional email), Google Maps |
 | Infrastructure | Render (API and static site), Neon (Postgres), Cloudflare (DNS) |
 | Quality | pytest (790+ tests against a real Postgres database), Vitest on the frontend flows (50+ tests), an eval set for the AI feature, ruff and oxlint with no warnings allowed, TypeScript type checking, a migrations check |
-| CI/CD | GitHub Actions: lint, tests, migrations and frontend build on every pull request; `main` accepts only pull requests with those checks green; Render is deployed from a workflow, only after the CI passes; Dependabot, CodeQL and a weekly dependency audit |
+| CI/CD | GitHub Actions: lint, tests, migrations and frontend build for the side each pull request touches (everything on `main`); `main` accepts only pull requests with those checks green; Render is deployed from a workflow, only after the CI passes; Dependabot, CodeQL and a weekly dependency audit |
 
 ## Technical decisions worth a look
 
@@ -41,7 +41,7 @@ Plan things with friends without the back-and-forth: create an event, share a li
 - **Google login verified on the server.** The frontend receives an `id_token` (OIDC flow with `state` and `nonce`) and the backend validates it, requires a verified email, and wipes the existing password if the account existed unverified, to prevent a *pre-hijacking* attack.
 - **Tests against a real database.** Tables are truncated between tests and the database is never mocked. Only external services (push and email) are mocked; real calls are never made.
 - **An AI feature with the model on a short leash.** The model only reads informal Spanish (or English) and extracts title, days and times through a forced tool call; everything with a right answer (event or poll, default time, dropping past dates, caps, time zones) is plain code with tests. A 102-case eval set (Spanish and English) scores it field by field, and a daily limit per user and for the whole app is the spending ceiling. Details [below](#create-with-ai).
-- **A deploy that waits for the tests and checks itself.** Nothing reaches `main` without a pull request and four green checks (a ruleset kept in [`.github/rulesets/main.json`](.github/rulesets/main.json)). A workflow then deploys to Render only the side that changed, and waits until `/health` (backend) and `/version.json` (frontend) report the commit it just deployed, so a deploy that Render refuses to promote shows up as a red run. A rollback in Render is not undone by the next unrelated commit. How it decides, and how to roll back, is in [DEPLOY.md](DEPLOY.md#cicd).
+- **A deploy that waits for the tests and checks itself.** Nothing reaches `main` without a pull request and its checks passing (a ruleset kept in [`.github/rulesets/main.json`](.github/rulesets/main.json)). A workflow then deploys to Render only the side that changed, and waits until `/health` (backend) and `/version.json` (frontend) report the commit it just deployed, so a deploy that Render refuses to promote shows up as a red run. A rollback in Render is not undone by the next unrelated commit. How it decides, and how to roll back, is in [DEPLOY.md](DEPLOY.md#cicd).
 - **A public demo that cannot touch real data.** Visitors get a self-cleaning guest account; its events and polls only work for other guest accounts, and its invite links are dummies. See [below](#demo-mode).
 - **Encrypted, tested backups.** A daily dump taken with a read-only role, checked with `pg_restore --list` and encrypted with [age](https://github.com/FiloSottile/age) before it leaves the machine. They live in a separate private repository, and a full restore has been tested.
 - **Endpoints that act on the caller's own resource** (`/users/me`, `/events/{id}/attendance`), with no IDs in the path for things only the authenticated user can do.
@@ -56,6 +56,8 @@ tests/       pytest
 frontend/    React + Vite + TypeScript
 evals/       Eval sets and runner for the AI feature (Spanish and English)
 infra/       Terraform for the AI feature's least-privilege IAM user
+scripts/     Development seed data
+.github/     CI, CodeQL, dependency audit and deploy workflows; Dependabot; the ruleset of `main`
 docs/        Design notes and screenshots
 ```
 
@@ -230,7 +232,7 @@ The frontend has its own tests (Vitest and Testing Library, on the sign-in, Goog
 cd frontend && npm test
 ```
 
-The CI runs all of this, plus `ruff check .`, `npm run lint` (oxlint, which fails on any warning), the frontend build and a migrations check, on every pull request.
+The CI runs all of this, plus `ruff check .`, `npm run lint` (oxlint, which fails on any warning), the frontend build and a migrations check. On a pull request it runs only the side that changed (a documentation-only one needs none), and on `main` everything.
 
 ## New migrations
 
@@ -286,7 +288,7 @@ All pages share a fixed header at the very top (`components/Header.tsx`, mounted
 
 Both filters combine without changing the order of the list.
 
-The JWT is stored in `localStorage`. If it expires or stops being valid (for example a tab was left open with the old session), the first authenticated request that fails with `401` clears the token and redirects to `/login` automatically (`api/client.ts: request`) — the app is never left running with actions that fail silently.
+The JWT is stored in `localStorage`. If it expires or stops being valid (for example a tab was left open with the old session), the first authenticated request that fails with `401` clears the token and redirects to `/login` automatically (`api/client.ts: request`) — the app is never left running with actions that fail silently. The one exception is a call made without a session whose `401` is its own answer (a rejected Google sign-in): it is marked `unauthenticated`, keeps the page, and shows the error.
 
 ### Duration and registration deadline
 
